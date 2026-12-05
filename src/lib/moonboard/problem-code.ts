@@ -34,7 +34,7 @@ export function encodeProblemCode(problem: SharedProblem): string {
 }
 
 function holdsFrom(text: string, rows: number): string[] | null {
-  const holds = text.match(/[A-K]\d{1,2}/g) ?? [];
+  const holds = text.match(/[A-K][1-9]\d?/g) ?? [];
   if (holds.join('') !== text) return null;
   return holds.every((hold) => parseHold(hold, rows)) ? holds : null;
 }
@@ -56,7 +56,7 @@ export function decodeProblemCode(text: string): SharedProblem | null {
   const all = [...holds.start, ...holds.hold, ...holds.finish];
   if (new Set(all).size !== all.length) return null;
   const feetKey = (Object.keys(FEET) as Feet[]).find((key) => FEET[key] === feet);
-  const gradeIndex = grade === '-' ? undefined : Number(grade);
+  const gradeIndex = grade === '-' ? undefined : /^\d+$/.test(grade) ? Number(grade) : NaN;
   if (!feetKey) return null;
   if (
     gradeIndex !== undefined &&

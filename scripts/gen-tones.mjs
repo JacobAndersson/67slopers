@@ -2,6 +2,7 @@
 // 150 ms with 5 ms fades so it never clicks. Mono, 16-bit, 44.1 kHz.
 //
 //   npm run tones
+import { Buffer } from 'node:buffer';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';

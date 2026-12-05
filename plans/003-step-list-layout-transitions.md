@@ -160,7 +160,7 @@ return (
 ```tsx
 // target — RepeatGroup root
 <Animated.View
-  className="rounded-lg border-2 border-border"
+  className="border-border rounded-lg border-2"
   layout={editor ? STEP_LAYOUT : undefined}
   entering={editor ? REVEAL : undefined}
   exiting={editor ? STEP_EXIT : undefined}>

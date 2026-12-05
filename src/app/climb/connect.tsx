@@ -23,8 +23,10 @@ import { Button } from '@/components/ui/button';
 import { RivetLoader } from '@/components/rivet-loader';
 import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
+import { DOT } from '@/lib/copy';
 import { getLayout } from '@/lib/moonboard/boards';
 import {
+  canAutoReconnect,
   cancelSearch,
   connect,
   lightCorners,
@@ -156,9 +158,10 @@ export default function ConnectScreen() {
     if (phase === 'test') lightCorners();
   }, [phase]);
 
-  // A lone board connects by itself after a moment; the browser's chooser already picked one.
+  // A lone named MoonBoard connects by itself after a moment; renamed/UUID-only boxes wait for a tap.
   useEffect(() => {
     if (status !== 'searching' || devices.length !== 1) return;
+    if (devices[0].matchedByName === false) return;
     const timer = setTimeout(() => connect(devices[0]), Platform.OS === 'web' ? 0 : 1000);
     return () => clearTimeout(timer);
   }, [status, devices]);
@@ -188,7 +191,7 @@ export default function ConnectScreen() {
   // Most states sit lower, under a tile; lists and the fix question start near the top.
   let top = 'pt-16';
 
-  if (phase === 'done') {
+  if (phase === 'done' && status === 'connected') {
     title = undefined;
     top = 'pt-8';
     footer = (
@@ -202,12 +205,14 @@ export default function ConnectScreen() {
           <Tile icon={CheckCircleIcon} />
         </Appear>
         <Lead title="Lights connected">
-          {device?.name ?? 'Your board'} reconnects by itself when you open Climb near the board.
+          {canAutoReconnect
+            ? `${device?.name ?? 'Your board'} reconnects by itself when you open Climb near the board.`
+            : `${device?.name ?? 'Your board'} is ready for this session.`}
         </Lead>
         <LightSettings />
       </>
     );
-  } else if (phase === 'fix') {
+  } else if (phase === 'fix' && status === 'connected') {
     title = 'Fix the lights';
     top = 'pt-3';
     const options: {
@@ -292,10 +297,29 @@ export default function ConnectScreen() {
     );
     body = (
       <>
-        <MoonBoard width={202} rows={rows} holds={corners} labels={false} lit radius={20} />
+        <MoonBoard
+          width={202}
+          rows={rows}
+          layout={setup?.layout}
+          holdSets={setup?.holdSets}
+          holds={corners}
+          labels={false}
+          lit
+          radius={20}
+        />
         <Lead title="Four corners lit?">
-          Your wall should match: A1, K1, A{rows} and K{rows} in blue.
+          Your wall should match: green at A1, red at K{rows}, blue at K1 and A{rows}.
         </Lead>
+      </>
+    );
+  } else if (status === 'reconnecting') {
+    footer = without;
+    body = (
+      <>
+        <Tile>
+          <RivetLoader size={60} color={theme.text} />
+        </Tile>
+        <Lead title="Reconnecting…">Trying to reach {device?.name ?? 'your board'} again.</Lead>
       </>
     );
   } else if (status === 'off') {
@@ -309,8 +333,19 @@ export default function ConnectScreen() {
   } else if (status === 'denied') {
     footer = (
       <View className="gap-2">
-        <Button size="lg" onPress={() => Linking.openSettings()}>
-          <Text>Open Settings</Text>
+        {Platform.OS === 'web' ? null : (
+          <Button size="lg" onPress={() => Linking.openSettings().catch(() => {})}>
+            <Text>Open Settings</Text>
+          </Button>
+        )}
+        <Button
+          variant={Platform.OS === 'web' ? 'default' : 'outline'}
+          size="lg"
+          onPress={() => {
+            setPhase('search');
+            search();
+          }}>
+          <Text>Try again</Text>
         </Button>
         {without}
       </View>
@@ -354,12 +389,20 @@ export default function ConnectScreen() {
         />
       </>
     );
-  } else if (phase === 'search' && devices.length > 1) {
+  } else if (
+    phase === 'search' &&
+    (devices.length > 1 || (devices.length === 1 && devices[0].matchedByName === false))
+  ) {
     top = 'pt-3';
     footer = without;
     body = (
       <>
-        <Lead title={`Found ${devices.length} boards`}>Tap the one on your wall.</Lead>
+        <Lead
+          title={
+            devices.length === 1 ? 'Found a possible board' : `Found ${devices.length} boards`
+          }>
+          Tap the one on your wall.
+        </Lead>
         <View className="gap-3">
           {devices.map((found, index) => {
             const busy = status === 'connecting' && device?.id === found.id;
@@ -372,7 +415,7 @@ export default function ConnectScreen() {
                 text={
                   busy
                     ? 'Connecting…'
-                    : `${strong ? 'Strong signal' : 'Weak signal'}${index === 0 ? '  ·  closest' : ''}`
+                    : `${strong ? 'Strong signal' : 'Weak signal'}${index === 0 ? `${DOT}closest` : ''}`
                 }
                 on={busy}
                 role="button"

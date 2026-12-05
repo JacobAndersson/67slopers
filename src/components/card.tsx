@@ -140,7 +140,7 @@ export function ListRow({
             <Text className="type-num">{right}</Text>
             <Text className="type-caption text-muted">{rightSub}</Text>
           </View>
-        ) : typeof right === 'string' ? (
+        ) : typeof right === 'string' || typeof right === 'number' ? (
           <Text className="type-sub text-muted">{right}</Text>
         ) : (
           right

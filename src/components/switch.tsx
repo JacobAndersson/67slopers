@@ -9,6 +9,7 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { SPRING_SETTLE } from '@/lib/motion';
+import { PALETTE } from '@/lib/theme';
 import { useAppTheme } from '@/lib/use-theme';
 
 const TRACK = { width: 56, height: 34, pad: 3 };
@@ -30,7 +31,7 @@ export function Switch({ checked }: { checked: boolean }) {
   }));
   const knob = useAnimatedStyle(() => ({
     transform: [{ translateX: on.get() * TRAVEL }],
-    backgroundColor: interpolateColor(on.get(), [0, 1], ['#FFFFFF', theme.onAction]),
+    backgroundColor: interpolateColor(on.get(), [0, 1], [theme.surface, theme.onAction]),
   }));
 
   return (
@@ -44,7 +45,7 @@ export function Switch({ checked }: { checked: boolean }) {
             {
               width: KNOB,
               height: KNOB,
-              shadowColor: '#0B0F1C',
+              shadowColor: PALETTE.nightDeep,
               shadowOpacity: checked ? 0 : 0.18,
               shadowRadius: 3,
               shadowOffset: { width: 0, height: 1 },

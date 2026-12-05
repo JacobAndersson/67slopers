@@ -1,7 +1,7 @@
 import { useFocusEffect, useRouter } from 'expo-router';
 import { PlayIcon } from 'phosphor-react-native/src/icons/Play';
 import { TrashIcon } from 'phosphor-react-native/src/icons/Trash';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { View } from 'react-native';
 import Animated, { useReducedMotion } from 'react-native-reanimated';
 
@@ -23,9 +23,11 @@ const CARD_EXIT = fadeOut(REDUCED_FADE_MS * 1.5);
 
 /** The checkpointed run, read on focus after the first frame so it never delays startup. */
 export function useActiveRun() {
+  const hydrated = useStore((s) => s.hydrated);
   const [run, setRun] = useState<ActiveRun | null>(null);
   useFocusEffect(
     useCallback(() => {
+      if (!hydrated) return;
       let focused = true;
       void loadActiveRun().then((found) => {
         if (!focused) return;
@@ -40,7 +42,7 @@ export function useActiveRun() {
       return () => {
         focused = false;
       };
-    }, [])
+    }, [hydrated])
   );
   return [run, setRun] as const;
 }
@@ -56,6 +58,7 @@ export function ActiveRunCard({ run, onGone }: { run: ActiveRun; onGone: () => v
   const setResume = useStore((s) => s.setResume);
   const [confirm, setConfirm] = useState(false);
   const reduced = useReducedMotion();
+  const acted = useRef(false);
 
   const { interval, done } = useMemo(
     () => ({
@@ -76,6 +79,8 @@ export function ActiveRunCard({ run, onGone }: { run: ActiveRun; onGone: () => v
       ? 'Nothing is in yet.'
       : `${countWord(done, true)} ${done === 1 ? 'set is' : 'sets are'} in.`;
   const drop = () => {
+    if (acted.current) return;
+    acted.current = true;
     void clearActiveRun();
     setConfirm(false);
     onGone();
@@ -97,6 +102,8 @@ export function ActiveRunCard({ run, onGone }: { run: ActiveRun; onGone: () => v
           className="mt-4"
           accessibilityHint="Opens the timer paused where it stopped"
           onPress={() => {
+            if (acted.current) return;
+            acted.current = true;
             setResume(run);
             onGone();
             router.push('/workout/run');
@@ -111,6 +118,8 @@ export function ActiveRunCard({ run, onGone }: { run: ActiveRun; onGone: () => v
             className="flex-1 px-2"
             accessibilityHint={`Keeps ${plural(done, 'full set')} in your history`}
             onPress={() => {
+              if (acted.current) return;
+              acted.current = true;
               addSession(sessionFromCheckpoint(run));
               void clearActiveRun();
               onGone();

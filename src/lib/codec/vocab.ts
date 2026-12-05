@@ -99,7 +99,7 @@ export const PHRASES: readonly string[] = [
  */
 export function codecGrips(board: Board): string[][] {
   const position = new Map(board.holds.map((hold, i) => [hold.id, i]));
-  return grips(board)
+  return [...grips(board)]
     .sort((a, b) => (position.get(a.id) ?? 0) - (position.get(b.id) ?? 0))
     .map((grip) => grip.holdIds);
 }

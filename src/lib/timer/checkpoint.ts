@@ -59,6 +59,7 @@ export function parseActiveRun(value: unknown): ActiveRun | null {
     typeof v.startedAt !== 'string' ||
     typeof v.savedAt !== 'string' ||
     Number.isNaN(Date.parse(v.startedAt)) ||
+    Number.isNaN(Date.parse(v.savedAt)) ||
     !isCount(v.index) ||
     !isCount(v.phaseElapsedMs) ||
     !isCount(v.elapsedMs) ||

@@ -3,7 +3,7 @@ import type { Icon as PhosphorIcon } from 'phosphor-react-native';
 import { CalendarBlankIcon } from 'phosphor-react-native/src/icons/CalendarBlank';
 import { GearSixIcon } from 'phosphor-react-native/src/icons/GearSix';
 import { HouseIcon } from 'phosphor-react-native/src/icons/House';
-import { useEffect } from 'react';
+import { useCallback, useEffect, useId, useRef } from 'react';
 import { Pressable, View } from 'react-native';
 import Animated, {
   useAnimatedStyle,
@@ -18,6 +18,7 @@ import { BoardSprayIcon, HangboardIcon } from '@/components/training-icons';
 import { Icon } from '@/components/ui/icon';
 import { useLights } from '@/lib/moonboard/lights';
 import { SPRING_SETTLE } from '@/lib/motion';
+import { PALETTE } from '@/lib/theme';
 import { useAppTheme } from '@/lib/use-theme';
 
 const WIDTH = 300;
@@ -39,16 +40,17 @@ const offsetOf = (index: number) => PAD + index * SLOT + 2;
 const dockBottom = (inset: number) => Math.max(inset, 16) + 8;
 
 type DockItemProps = TabTriggerSlotProps & {
+  index: number;
   icon: PhosphorIcon;
   label: string;
   badge?: boolean;
-  onActive: () => void;
+  onActive: (index: number) => void;
 };
 
-function DockItem({ icon, label, badge, onActive, isFocused, ...props }: DockItemProps) {
+function DockItem({ index, icon, label, badge, onActive, isFocused, ...props }: DockItemProps) {
   useEffect(() => {
-    if (isFocused) onActive();
-  }, [isFocused, onActive]);
+    if (isFocused) onActive(index);
+  }, [isFocused, index, onActive]);
   return (
     <Pressable
       {...props}
@@ -82,10 +84,24 @@ export function Dock() {
   const { theme } = useAppTheme();
   const insets = useSafeAreaInsets();
   const reducedMotion = useReducedMotion();
+  const gradientId = useId();
   const x = useSharedValue(offsetOf(0));
+  const positioned = useRef(false);
   const lit = useLights((s) => s.status === 'connected');
   const tile = useAnimatedStyle(() => ({ transform: [{ translateX: x.get() }] }));
   const bottom = dockBottom(insets.bottom);
+  const onActive = useCallback(
+    (index: number) => {
+      const target = offsetOf(index);
+      if (!positioned.current || reducedMotion) {
+        positioned.current = true;
+        x.set(target);
+      } else {
+        x.set(withSpring(target, SPRING_SETTLE));
+      }
+    },
+    [reducedMotion, x]
+  );
 
   return (
     <View pointerEvents="box-none" className="absolute inset-x-0 bottom-0 items-center">
@@ -95,13 +111,13 @@ export function Dock() {
         style={{ height: bottom + HEIGHT + 48 }}>
         <Svg width="100%" height="100%">
           <Defs>
-            <LinearGradient id="dock-fade" x1="0" y1="0" x2="0" y2="1">
+            <LinearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
               <Stop offset="0" stopColor={theme.canvas} stopOpacity={0} />
               <Stop offset="0.55" stopColor={theme.canvas} stopOpacity={0.94} />
               <Stop offset="1" stopColor={theme.canvas} stopOpacity={1} />
             </LinearGradient>
           </Defs>
-          <Rect width="100%" height="100%" fill="url(#dock-fade)" />
+          <Rect width="100%" height="100%" fill={`url(#${gradientId})`} />
         </Svg>
       </View>
       <View
@@ -112,7 +128,7 @@ export function Dock() {
           height: HEIGHT,
           paddingHorizontal: PAD,
           marginBottom: bottom,
-          shadowColor: '#0B0F1C',
+          shadowColor: PALETTE.nightDeep,
           shadowOpacity: 0.22,
           shadowRadius: 15,
           shadowOffset: { width: 0, height: 10 },
@@ -126,12 +142,11 @@ export function Dock() {
         {DOCK_TABS.map((tab, index) => (
           <TabTrigger key={tab.name} name={tab.name} asChild>
             <DockItem
+              index={index}
               icon={tab.icon}
               label={tab.label}
               badge={tab.name === 'climb' && lit}
-              onActive={() => {
-                x.set(reducedMotion ? offsetOf(index) : withSpring(offsetOf(index), SPRING_SETTLE));
-              }}
+              onActive={onActive}
             />
           </TabTrigger>
         ))}

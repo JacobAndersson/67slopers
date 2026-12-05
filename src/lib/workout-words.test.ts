@@ -32,3 +32,25 @@ test('a workout without repeats counts its hangs', () => {
   };
   assert.equal(protocolLine(ladder).replace(/ {2}/g, ' '), '2 hangs · 10–25 s');
 });
+
+test('multi-repeat workouts without inner rests never print undefined', () => {
+  const restless = {
+    steps: [
+      {
+        kind: 'repeat' as const,
+        times: 1,
+        steps: [
+          { kind: 'repeat' as const, times: 3, steps: [{ kind: 'hang' as const, seconds: 10 }] },
+        ],
+      },
+      {
+        kind: 'repeat' as const,
+        times: 1,
+        steps: [
+          { kind: 'repeat' as const, times: 3, steps: [{ kind: 'hang' as const, seconds: 10 }] },
+        ],
+      },
+    ],
+  };
+  assert.equal(protocolLine(restless).replace(/ {2}/g, ' '), '2 grips · 1 set each, 10 s on');
+});

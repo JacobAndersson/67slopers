@@ -19,7 +19,8 @@ export type ProblemRow = [
   string,
 ];
 
-const split = (holds: string) => (holds ? holds.split(' ') : []);
+const split = (holds: string) =>
+  holds ? holds.trim().toUpperCase().split(/\s+/).filter(Boolean) : [];
 
 export function fromRow(row: ProblemRow): Problem {
   const [id, name, setter, grade, sends, stars, tries, holdSets, start, hold, finish] = row;
@@ -95,7 +96,7 @@ export function findProblem(
   id: string
 ): Problem | undefined {
   if (id.startsWith('c')) {
-    const own = custom.find((p) => p.id === id);
+    const own = custom.find((p) => p.id === id && p.board === board);
     return own ? fromCustom(own) : undefined;
   }
   const parsed = cache.get(board);

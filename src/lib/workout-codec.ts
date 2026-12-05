@@ -42,15 +42,25 @@ const NEW_HOLDS = 2;
 type Context = { grips: string[][] | null; previousGrip: number; timedSteps: number };
 
 /** The code for a valid workout. Throws with the first validation problem otherwise. */
+function normalizeSteps(steps: Step[]): Step[] {
+  return steps.map((step) => {
+    if (step.kind === 'repeat') return { ...step, steps: normalizeSteps(step.steps) };
+    const label = normalizeText(step.label ?? '');
+    const { label: _old, ...rest } = step;
+    return label ? { ...rest, label } : rest;
+  });
+}
+
 export function encodeWorkout(workout: ShareableWorkout): string {
   const errors = validateWorkout(workout);
   if (errors.length) throw new RangeError(errors[0]);
   const enc = new Encoder();
   enc.encode(M.version, 0);
   const name = normalizeText(workout.name ?? '');
+  const steps = normalizeSteps(workout.steps);
   const preset = workout.board
     ? -1
-    : PRESETS.findIndex((p) => p.name === name && sameTimings({ steps: p.steps }, workout));
+    : PRESETS.findIndex((p) => p.name === name && sameTimings({ steps: p.steps }, { steps }));
   if (preset >= 0) {
     enc.encode(M.workoutKind, PRESET);
     enc.encode(M.presetIndex, preset);

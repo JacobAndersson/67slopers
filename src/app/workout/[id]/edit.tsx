@@ -1,8 +1,9 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useState } from 'react';
 
+import { MissingWorkout } from '@/components/missing-workout';
 import { Screen } from '@/components/screen';
-import { Button } from '@/components/ui/button';
-import { Text } from '@/components/ui/text';
+import { TopBar } from '@/components/top-bar';
 import { WorkoutForm } from '@/components/workout-form';
 import { useStore } from '@/lib/store/store';
 
@@ -10,23 +11,13 @@ export default function EditWorkoutScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const workout = useStore((s) => s.workouts.find((w) => w.id === id));
-  const hydrated = useStore((s) => s.hydrated);
   const updateWorkout = useStore((s) => s.updateWorkout);
   const deleteWorkout = useStore((s) => s.deleteWorkout);
+  const [deleting, setDeleting] = useState(false);
 
   if (!workout) {
-    return (
-      <Screen>
-        <Text className="type-body text-muted">
-          {hydrated ? 'This workout no longer exists.' : 'Opening workout…'}
-        </Text>
-        {hydrated ? (
-          <Button variant="outline" onPress={() => router.dismissTo('/')}>
-            <Text>Back to home</Text>
-          </Button>
-        ) : null}
-      </Screen>
-    );
+    if (deleting) return <Screen header={<TopBar />} />;
+    return <MissingWorkout />;
   }
 
   return (
@@ -38,6 +29,7 @@ export default function EditWorkoutScreen() {
         router.dismissTo(`/workout/${workout.id}`);
       }}
       onDelete={() => {
+        setDeleting(true);
         deleteWorkout(workout.id);
         router.dismissTo('/');
       }}

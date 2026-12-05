@@ -1,8 +1,14 @@
 /** A LED kit seen while searching. */
-export type LightsDevice = { id: string; name: string; rssi?: number };
+export type LightsDevice = {
+  id: string;
+  name: string;
+  rssi?: number;
+  /** True when the advertised name started with "MoonBoard"; false when matched only by NUS UUID. */
+  matchedByName?: boolean;
+};
 
 /** Why the lights cannot be reached. */
-export type LightsProblem = 'off' | 'denied' | 'unsupported' | 'failed';
+export type LightsProblem = 'off' | 'denied' | 'unsupported' | 'failed' | 'cancelled';
 
 /**
  * The Bluetooth side of the lights, per platform (`ble.ts`, `ble.web.ts`). Everything the

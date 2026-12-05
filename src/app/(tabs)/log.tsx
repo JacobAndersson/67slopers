@@ -1,6 +1,6 @@
-import { useRouter } from 'expo-router';
-import { useMemo, useState } from 'react';
-import { View } from 'react-native';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { AppState, View } from 'react-native';
 import Animated, { useReducedMotion } from 'react-native-reanimated';
 
 import { Card } from '@/components/card';
@@ -38,8 +38,16 @@ export default function LogScreen() {
   const sessions = useStore((s) => s.sessions);
   const log = useClimb((s) => s.log);
   const [day, setDay] = useState<Date | null>(null);
-  // One "now" per mount keeps the grid and its figures in step.
-  const [now] = useState(() => new Date());
+  // Refresh "now" on focus and foreground resume so the calendar and streak stay current overnight.
+  const [now, setNow] = useState(() => new Date());
+  const refreshNow = useCallback(() => setNow(new Date()), []);
+  useFocusEffect(refreshNow);
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') refreshNow();
+    });
+    return () => sub.remove();
+  }, [refreshNow]);
 
   const items = useMemo(() => trainingLog(sessions, log), [sessions, log]);
   const spans = useMemo(

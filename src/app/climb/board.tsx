@@ -25,6 +25,7 @@ import { useClimb } from '@/lib/store/climb';
  */
 export default function BoardScreen() {
   const router = useRouter();
+  const hydrated = useClimb((s) => s.hydrated);
   const setup = useClimb((s) => s.setup);
   const others = useClimb((s) => s.others);
   const switchBoard = useClimb((s) => s.switchBoard);
@@ -46,6 +47,9 @@ export default function BoardScreen() {
     };
   }, [setup, custom]);
 
+  if (!hydrated) {
+    return <Screen header={<TopBar />} contentClassName="gap-6" />;
+  }
   if (!setup || !facts) {
     return (
       <Screen header={<TopBar />} contentClassName="gap-6">
@@ -108,7 +112,7 @@ export default function BoardScreen() {
         <Icon as={PlusIcon} size={20} />
         <Text>Add another board</Text>
       </Button>
-      <Button variant="ghost" className="mt-2" onPress={() => setConfirm(true)}>
+      <Button variant="outline" className="mt-3" onPress={() => setConfirm(true)}>
         <Icon as={TrashIcon} size={20} />
         <Text>Remove this board</Text>
       </Button>

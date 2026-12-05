@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
@@ -11,6 +11,7 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { Text } from '@/components/ui/text';
+import { plural } from '@/lib/copy';
 import { formatShortDate, isSameDay } from '@/lib/dates';
 import { heatGrid, monthLabels, type TrainedSpan } from '@/lib/moonboard/heat';
 import { CSS_EASE_OUT, EASE_OUT, QUICK_MS, REDUCED_FADE, SPRING_SETTLE } from '@/lib/motion';
@@ -44,7 +45,7 @@ export function HeatCalendar({ spans, today, selected, onSelect, disabled }: Hea
   const grid = useMemo(() => heatGrid(spans, now), [spans, now]);
   const months = useMemo(() => {
     const labels = monthLabels(grid);
-    return labels[0]?.week === 0
+    return labels[0]?.week !== undefined && labels[0].week <= 1
       ? labels
       : [
           { week: 0, label: grid[0][0].date.toLocaleDateString(undefined, { month: 'short' }) },
@@ -52,7 +53,7 @@ export function HeatCalendar({ spans, today, selected, onSelect, disabled }: Hea
         ];
   }, [grid]);
   const [width, setWidth] = useState(0);
-  const cell = width ? (width - LABELS - GAP * (grid.length - 1)) / grid.length : 0;
+  const cell = width ? Math.max(0, (width - LABELS - GAP * (grid.length - 1)) / grid.length) : 0;
   const pitch = cell + GAP;
   const steps = [theme.heat2, theme.heat2, theme.heat3, theme.heat4, theme.heat5, theme.heat6];
 
@@ -97,7 +98,7 @@ export function HeatCalendar({ spans, today, selected, onSelect, disabled }: Hea
     const day = days[index];
     if (!day) return 'No day picked';
     const date = formatShortDate(day.date);
-    return day.minutes ? `${date}, ${day.minutes} minutes` : `${date}, rest day`;
+    return day.minutes ? `${date}, ${plural(day.minutes, 'minute')}` : `${date}, rest day`;
   };
   const step = (by: 1 | -1) => {
     const next =
@@ -130,7 +131,7 @@ export function HeatCalendar({ spans, today, selected, onSelect, disabled }: Hea
               key={index}
               className="type-caption text-[11px] text-muted"
               maxFontSizeMultiplier={1.2}
-              style={{ height: pitch, lineHeight: cell }}>
+              style={cell > 0 ? { height: pitch, lineHeight: cell } : undefined}>
               {letter}
             </Text>
           ))}
@@ -220,17 +221,20 @@ function useRing(at: { col: number; row: number } | null, pitch: number) {
   const x = useSharedValue(0);
   const y = useSharedValue(0);
   const shown = useSharedValue(0);
+  const lastPitch = useRef(pitch);
   const col = at?.col ?? -1;
   const row = at?.row ?? -1;
 
   useEffect(() => {
-    if (col < 0) {
+    const resized = lastPitch.current !== pitch;
+    lastPitch.current = pitch;
+    if (col < 0 || pitch <= 0) {
       shown.set(withTiming(0, reduced ? REDUCED_FADE : { duration: QUICK_MS, easing: EASE_OUT }));
       return;
     }
     const tx = col * pitch;
     const ty = row * pitch;
-    if (shown.get() === 0 || reduced) {
+    if (shown.get() === 0 || reduced || resized) {
       x.set(tx);
       y.set(ty);
     } else {

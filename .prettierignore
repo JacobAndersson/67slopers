@@ -4,6 +4,7 @@ dist/
 node_modules/
 .agents/skills/
 .claude/skills/
+.claude/worktrees/
 package-lock.json
 competitors/
 hangboard-models/

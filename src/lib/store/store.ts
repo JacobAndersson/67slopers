@@ -155,11 +155,9 @@ export const useStore = create<StoreState>()(
         preferredBoard: s.preferredBoard,
         boardSetupDone: s.boardSetupDone,
       }),
-      onRehydrateStorage: () => (state) => {
-        state?.finishHydration();
+      onRehydrateStorage: (initialState) => (state) => {
+        (state ?? initialState).finishHydration();
       },
     }
   )
 );
-
-export const selectWorkout = (id: string) => (s: StoreState) => s.workouts.find((w) => w.id === id);

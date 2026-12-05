@@ -35,7 +35,6 @@
     "expo-status-bar": "~57.0.1",
     "expo-symbols": "~57.0.2",
     "expo-system-ui": "~57.0.3",
-    "expo-video": "~57.0.4",
     "nativewind": "^4.2.6",
     "phosphor-react-native": "^3.0.6",
     "qrcode": "^1.5.4",
@@ -72,7 +71,7 @@
     "typescript": "~6.0.3"
   },
   "scripts": {
-    "postinstall": "node scripts/moonboard-benchmarks.mjs --ensure",
+    "postinstall": "node scripts/moonboard-benchmarks.mjs --ensure && node scripts/moonboard-boards.mjs --ensure",
     "start": "expo start",
     "android": "expo run:android",
     "ios": "expo run:ios",

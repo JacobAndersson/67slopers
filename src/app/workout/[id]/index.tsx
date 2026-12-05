@@ -64,7 +64,7 @@ export default function WorkoutOverviewScreen() {
             <Button
               variant="outline"
               size="sm"
-              className="w-[84px] px-0"
+              className="min-w-[84px] px-4"
               onPress={() => router.push(`/workout/${workout.id}/edit`)}>
               <Text>Edit</Text>
             </Button>

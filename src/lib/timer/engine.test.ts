@@ -194,3 +194,14 @@ test('nextHang looks past pauses and rests to the coming hang', () => {
   for (let i = 0; i < 20; i++) last = skip(last, 2000 + i);
   assert.equal(nextHang(last), undefined, 'no hang after the end');
 });
+
+test('actions advance expired intervals first and never log actual > planned', () => {
+  let s = running(twoSets, 0);
+  // End 12 s in without an intermediate tick: prep (10 s) completed, 2 s into hang (7 s).
+  s = end(s, 12_000);
+  assert.deepEqual(hangResults(s), [{ planned: 7, actual: 2 }]);
+  // Pause 17.05 s in without an intermediate tick: prep (10 s) + hang (7 s) completed, 50 ms into pause.
+  const p = pause(running(twoSets, 0), 17_050);
+  assert.equal(current(p).phase, 'pause');
+  assert.deepEqual(hangResults(p), [{ planned: 7, actual: 7 }]);
+});

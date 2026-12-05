@@ -56,17 +56,26 @@ export function StepMenuSheet({
   actions: StepListActions;
   onClose: () => void;
 }) {
-  // Keep the last step while the sheet slides away.
-  const [kept, setKept] = useState(stepId);
-  if (stepId && stepId !== kept) setKept(stepId);
-  const id = stepId ?? kept;
-  const step = id ? findStep(steps, id) : undefined;
+  // Keep the last resolved step snapshot while the sheet slides away (even if it was just deleted).
+  const currentStep = stepId ? findStep(steps, stepId) : undefined;
+  const currentSnapshot = currentStep
+    ? {
+        step: currentStep,
+        moves: stepMoves(steps, currentStep.id),
+        depth: depthOf(steps, currentStep.id),
+        canAddNestedRepeat:
+          currentStep.kind === 'repeat' &&
+          canNest(steps, currentStep.id, { kind: 'repeat', times: 1, steps: [] }),
+      }
+    : null;
+  const [kept, setKept] = useState(currentSnapshot);
+  if (currentSnapshot && currentSnapshot.step !== kept?.step) setKept(currentSnapshot);
+  const shown = currentSnapshot ?? kept;
 
   let body = null;
-  if (step) {
-    const moves = stepMoves(steps, step.id);
+  if (shown) {
+    const { step, moves, depth, canAddNestedRepeat } = shown;
     const { intoAbove, intoBelow } = moves;
-    const depth = depthOf(steps, step.id);
     const run = (fn: () => void) => () => {
       fn();
       onClose();
@@ -78,7 +87,7 @@ export function StepMenuSheet({
         label: 'Add step',
         onPress: run(() => actions.addStep(step.id)),
       });
-      if (canNest(steps, step.id, { kind: 'repeat', times: 1, steps: [] }))
+      if (canAddNestedRepeat)
         items.push({
           icon: RepeatIcon,
           label: 'Add repeat',

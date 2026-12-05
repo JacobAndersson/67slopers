@@ -1,4 +1,5 @@
 import { useFocusEffect, useRouter } from 'expo-router';
+import { CameraSlashIcon } from 'phosphor-react-native/src/icons/CameraSlash';
 import { ExportIcon } from 'phosphor-react-native/src/icons/Export';
 import { MountainsIcon } from 'phosphor-react-native/src/icons/Mountains';
 import { PlusIcon } from 'phosphor-react-native/src/icons/Plus';
@@ -6,6 +7,7 @@ import { useCallback, useState } from 'react';
 import { Platform, View } from 'react-native';
 
 import { ListRow } from '@/components/card';
+import { MissingScreen } from '@/components/missing-screen';
 import { Screen } from '@/components/screen';
 import { LargeTitle } from '@/components/section-header';
 import { TopBar } from '@/components/top-bar';
@@ -27,6 +29,7 @@ type Row = { wall: Wall; photos: number };
 export default function WallsScreen() {
   const router = useRouter();
   const [rows, setRows] = useState<Row[]>([]);
+  const [exporting, setExporting] = useState(false);
   const [exportNote, setExportNote] = useState<string | null>(null);
 
   // Photos are added on other screens; the list is read again whenever it comes back.
@@ -36,19 +39,37 @@ export default function WallsScreen() {
     }, [])
   );
 
+  if (Platform.OS === 'web') {
+    return (
+      <MissingScreen
+        icon={CameraSlashIcon}
+        title={'Use Rivet on\nyour phone.'}
+        body="Wall photos need the phone's camera and motion sensors."
+      />
+    );
+  }
+
   const total = rows.reduce((sum, row) => sum + row.photos, 0);
 
   const onExport = async () => {
+    if (exporting) return;
+    setExporting(true);
     setExportNote(null);
     try {
-      const written = await exportWalls();
-      setExportNote(
-        written
-          ? `Copied ${plural(written, 'new photo')}.`
-          : 'No new photos. The labels are up to date.'
-      );
+      const { written, partial } = await exportWalls();
+      if (partial) {
+        setExportNote(`Copied ${plural(written, 'photo')} before the copy stopped. Try again.`);
+      } else {
+        setExportNote(
+          written
+            ? `Copied ${plural(written, 'new photo')}.`
+            : 'No new photos. The labels are up to date.'
+        );
+      }
     } catch {
       setExportNote('Nothing was copied.');
+    } finally {
+      setExporting(false);
     }
   };
 
@@ -92,9 +113,9 @@ export default function WallsScreen() {
       {total ? (
         Platform.OS === 'android' ? (
           <View className="gap-3">
-            <Button variant="outline" onPress={onExport}>
+            <Button variant="outline" disabled={exporting} onPress={onExport}>
               <Icon as={ExportIcon} size={20} />
-              <Text>Copy to a folder</Text>
+              <Text>{exporting ? 'Copying…' : 'Copy to a folder'}</Text>
             </Button>
             {exportNote ? (
               <Text className="type-caption text-center text-muted">{exportNote}</Text>
@@ -102,7 +123,7 @@ export default function WallsScreen() {
           </View>
         ) : (
           <Text className="type-caption text-muted">
-            The photos are in the Files app: On My iPhone › Rivet › walls.
+            The photos are in the Files app under Rivet › walls.
           </Text>
         )
       ) : null}

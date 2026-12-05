@@ -20,6 +20,8 @@ export type EngineState = {
   pausedAt: number | null;
   /** Total ms spent paused inside the current interval. */
   pausedTotal: number;
+  /** Clock ms at which the workout was ended early, while `status === 'ended'`. */
+  endedAt?: number;
   /**
    * Ms actually spent in each interval already left, by index, pauses excluded. An interval
    * that ran out is logged at its full length, a skipped one at the time it had run, and Back
@@ -84,7 +86,9 @@ export function next(state: EngineState): Interval | undefined {
 export function elapsedMs(state: EngineState, now: number): number {
   if (state.status === 'idle') return 0;
   const end = state.status === 'paused' && state.pausedAt !== null ? state.pausedAt : now;
-  return Math.max(0, end - state.phaseStartedAt - state.pausedTotal);
+  const raw = Math.max(0, end - state.phaseStartedAt - state.pausedTotal);
+  const durationMs = current(state).seconds * 1000;
+  return durationMs > 0 ? Math.min(durationMs, raw) : raw;
 }
 
 export function remainingSeconds(state: EngineState, now: number): number {
@@ -149,7 +153,9 @@ export function tick(state: EngineState, now: number): EngineState {
 
 export function pause(state: EngineState, now: number): EngineState {
   if (state.status !== 'running') return state;
-  return { ...state, status: 'paused', pausedAt: now };
+  const s = tick(state, now);
+  if (s.status !== 'running') return s;
+  return { ...s, status: 'paused', pausedAt: now };
 }
 
 export function resume(state: EngineState, now: number): EngineState {
@@ -165,22 +171,28 @@ export function resume(state: EngineState, now: number): EngineState {
 /** Jump to the next interval. Works while paused too (stays paused at its start). */
 export function skip(state: EngineState, now: number): EngineState {
   if (state.status !== 'running' && state.status !== 'paused') return state;
-  return moveTo(state, state.index + 1, now, logCurrent(state, elapsedMs(state, now)));
+  const s = state.status === 'running' ? tick(state, now) : state;
+  if (s.status !== 'running' && s.status !== 'paused') return s;
+  return moveTo(s, s.index + 1, now, logCurrent(s, elapsedMs(s, now)));
 }
 
 /** Restart the current interval if more than two seconds in, otherwise go back one. */
 export function back(state: EngineState, now: number): EngineState {
   if (state.status !== 'running' && state.status !== 'paused') return state;
-  const target = elapsedMs(state, now) > 2000 ? state.index : Math.max(0, state.index - 1);
-  return moveTo(state, target, now, state.performedMs.slice(0, target));
+  const s = state.status === 'running' ? tick(state, now) : state;
+  if (s.status !== 'running' && s.status !== 'paused') return s;
+  const target = elapsedMs(s, now) > 2000 ? s.index : Math.max(0, s.index - 1);
+  return moveTo(s, target, now, s.performedMs.slice(0, target));
 }
 
 /** Stops for good; the interval in progress is logged with the time it had run. */
 export function end(state: EngineState, now: number): EngineState {
   if (state.status === 'done' || state.status === 'ended') return state;
-  const performedMs =
-    state.status === 'idle' ? state.performedMs : logCurrent(state, elapsedMs(state, now));
-  return { ...state, status: 'ended', pausedAt: null, performedMs };
+  const s = state.status === 'running' ? tick(state, now) : state;
+  if (s.status === 'done') return s;
+  const performedMs = s.status === 'idle' ? s.performedMs : logCurrent(s, elapsedMs(s, now));
+  const endedAt = s.status === 'paused' && s.pausedAt !== null ? s.pausedAt : now;
+  return { ...s, status: 'ended', pausedAt: null, endedAt, performedMs };
 }
 
 /** Where a run stands: enough to pick it up again after the app was closed. */
@@ -196,12 +208,14 @@ export type RunPosition = {
 /** The position of a running or paused run at `now`; null when there is nothing to pick up. */
 export function position(state: EngineState, now: number): RunPosition | null {
   if (state.status !== 'running' && state.status !== 'paused') return null;
-  const clock = state.status === 'paused' && state.pausedAt !== null ? state.pausedAt : now;
+  const s = state.status === 'running' ? tick(state, now) : state;
+  if (s.status !== 'running' && s.status !== 'paused') return null;
+  const clock = s.status === 'paused' && s.pausedAt !== null ? s.pausedAt : now;
   return {
-    index: state.index,
-    phaseElapsedMs: elapsedMs(state, now),
-    elapsedMs: Math.max(0, clock - state.startedAt),
-    performedMs: [...state.performedMs],
+    index: s.index,
+    phaseElapsedMs: elapsedMs(s, now),
+    elapsedMs: Math.max(0, clock - s.startedAt),
+    performedMs: [...s.performedMs],
   };
 }
 
@@ -211,13 +225,16 @@ export function position(state: EngineState, now: number): RunPosition | null {
  */
 export function restore(intervals: Interval[], at: RunPosition, now: number): EngineState {
   const index = Math.min(Math.max(0, Math.floor(at.index)), Math.max(0, intervals.length - 1));
-  const done = !intervals[index] || intervals[index].phase === 'done';
+  const cur = intervals[index];
+  const done = !cur || cur.phase === 'done';
+  const durationMs = cur ? cur.seconds * 1000 : 0;
+  const phaseElapsedMs = Math.min(durationMs, Math.max(0, at.phaseElapsedMs));
   return {
     intervals,
     index,
     status: done ? 'done' : 'paused',
-    startedAt: now - at.elapsedMs,
-    phaseStartedAt: now - at.phaseElapsedMs,
+    startedAt: now - Math.max(0, at.elapsedMs),
+    phaseStartedAt: now - phaseElapsedMs,
     pausedAt: done ? null : now,
     pausedTotal: 0,
     performedMs: at.performedMs.slice(0, index),

@@ -43,11 +43,7 @@ export function MissingScreen({
         {slashed ? (
           <View
             className="absolute h-[3px] w-[52px] rounded-full bg-text"
-            style={{
-              transform: [{ rotate: '-45deg' }],
-              borderWidth: 2,
-              borderColor: 'transparent',
-            }}
+            style={{ transform: [{ rotate: '-45deg' }] }}
           />
         ) : null}
       </View>

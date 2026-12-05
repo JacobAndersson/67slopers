@@ -87,20 +87,21 @@ export type AppearancePreference = 'system' | 'light' | 'dark';
 export type Settings = {
   sound: boolean;
   vibration: boolean;
-  genZMode: boolean;
   appearance: AppearancePreference;
 };
 
 export const DEFAULT_SETTINGS: Settings = {
   sound: true,
   vibration: true,
-  genZMode: false,
   appearance: 'system',
 };
 
 /** Timings to run without saving them first. Lives in memory only. */
 export type Draft = {
   name?: string;
+  /** Prefill for "Keep this workout?"; defaults to `name` when omitted. */
+  saveNameDefault?: string;
+  description?: string;
   timings: WorkoutTimings;
   /** The saved workout this is an earlier version of, so the run joins its history. */
   workoutId?: string;

@@ -1,18 +1,20 @@
 import * as Haptics from 'expo-haptics';
 import { useKeepAwake } from 'expo-keep-awake';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { MountainsIcon } from 'phosphor-react-native/src/icons/Mountains';
 import { useState } from 'react';
 import { View } from 'react-native';
 
 import { SetBars } from '@/components/data-bars';
 import { MetricGrid } from '@/components/metric-grid';
+import { MissingScreen } from '@/components/missing-screen';
 import { Screen } from '@/components/screen';
 import { LargeTitle } from '@/components/section-header';
 import { TopBar } from '@/components/top-bar';
 import { Button } from '@/components/ui/button';
 import { Text } from '@/components/ui/text';
 import { useMotionSamples } from '@/hooks/use-motion-samples';
-import { backElevation, wallAngle } from '@/lib/wall-photos/geometry';
+import { backElevation, portraitMatchesStep, wallAngle } from '@/lib/wall-photos/geometry';
 import { formatAngle, steadyReading } from '@/lib/wall-photos/meta';
 import { getWall, saveWall } from '@/lib/wall-photos/storage';
 import type { WallReading } from '@/lib/wall-photos/types';
@@ -38,18 +40,18 @@ export default function MeasureScreen() {
   useKeepAwake();
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
+  const [wall] = useState(() => getWall(id));
   const [step, setStep] = useState<Step>('topUp');
   const [topUp, setTopUp] = useState<WallReading | null>(null);
   const [topDown, setTopDown] = useState<WallReading | null>(null);
-  // Each reading is taken once the phone is still and held the right way up: top up reads
-  // gravity towards the bottom of the screen (y < 0), top down towards the top.
-  const { latest, available } = useMotionSamples(step !== 'done', (samples, now) => {
+  // Each reading is taken once the phone is still and held upright/upside-down (not sideways).
+  const { latest, available } = useMotionSamples(!!wall && step !== 'done', (samples, now) => {
     const last = samples.at(-1);
     if (!last || step === 'done') return;
-    if ((step === 'topUp') !== last.gravity.y < 0) return;
+    if (!portraitMatchesStep(last.gravity, step)) return;
     const reading = steadyReading(samples, now);
     if (!reading) return;
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
     if (step === 'topUp') {
       setTopUp(reading);
       setStep('topDown');
@@ -59,14 +61,27 @@ export default function MeasureScreen() {
     }
   });
 
+  if (!wall) {
+    return (
+      <MissingScreen
+        icon={MountainsIcon}
+        title="This wall is gone."
+        body="It was deleted, with its photos."
+        action="Back to wall photos"
+        onAction={() => (router.canGoBack() ? router.back() : router.replace('/walls'))}
+      />
+    );
+  }
+
   const live = latest ? backElevation(latest.gravity) : null;
   const result = topUp && topDown ? wallAngle(topUp.gravity, topDown.gravity) : null;
+  const shown = step === 'done' && result !== null ? result : live;
 
   const onSave = () => {
-    const wall = getWall(id);
-    if (!wall || !topUp || !topDown || result === null) return;
+    const current = getWall(id);
+    if (!current || !topUp || !topDown || result === null) return;
     saveWall({
-      ...wall,
+      ...current,
       measured: { angle: result, topUp, topDown, at: new Date().toISOString() },
     });
     router.back();
@@ -110,13 +125,14 @@ export default function MeasureScreen() {
 
       <View className="items-center py-6" accessibilityLiveRegion="polite">
         <Text
-          className="type-timer text-[112px] leading-[116px] tracking-[-3px]"
-          accessibilityLabel={`Angle ${result ?? live ?? 0} degrees`}>
-          {step === 'done' && result !== null
-            ? formatAngle(result, 1)
-            : live !== null
-              ? formatAngle(live, 1)
-              : '–'}
+          className="type-timer w-full text-center text-[112px] leading-[116px] tracking-[-3px]"
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          allowFontScaling={false}
+          accessibilityLabel={
+            shown !== null ? `Angle ${formatAngle(shown, 1)}` : 'Waiting for sensor reading'
+          }>
+          {shown !== null ? formatAngle(shown, 1) : '–'}
         </Text>
         <Text className="type-caption mt-2 text-muted">past vertical</Text>
       </View>

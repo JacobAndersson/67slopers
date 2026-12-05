@@ -39,6 +39,7 @@ export function SetBars({
   track?: string;
   className?: string;
 }) {
+  const reduced = useReducedMotion();
   return (
     <View
       className={cn('flex-row', className)}
@@ -48,7 +49,7 @@ export function SetBars({
       {Array.from({ length: Math.max(1, total) }, (_, i) => (
         <Animated.View
           key={i}
-          entering={stagger === undefined ? undefined : liftIn(stagger + i * 30)}
+          entering={stagger === undefined ? undefined : liftIn(stagger + i * 30, reduced)}
           className={cn(
             'flex-1 rounded-full',
             i < done || i === current ? !color && 'bg-text' : !track && 'bg-bar'
@@ -153,9 +154,13 @@ export function WorkoutTimeline({
   const { theme } = useAppTheme();
   const reduced = useReducedMotion();
   const [width, setWidth] = useState(0);
-  const widths = width ? shapeWidths(pieces, width, gap, height * 2.5) : [];
+  const effectiveGap =
+    width && pieces.length > 1 && gap * (pieces.length - 1) > width * 0.5
+      ? Math.max(0, (width * 0.5) / (pieces.length - 1))
+      : gap;
+  const widths = width ? shapeWidths(pieces, width, effectiveGap, height * 2.5) : [];
   // Where each bar starts, for the reveal.
-  const starts = widths.map((_, i) => widths.slice(0, i).reduce((x, w) => x + w + gap, 0));
+  const starts = widths.map((_, i) => widths.slice(0, i).reduce((x, w) => x + w + effectiveGap, 0));
   const colour = {
     hang: theme.text,
     rest: theme.restRail,
@@ -165,7 +170,7 @@ export function WorkoutTimeline({
   return (
     <View
       className={cn('flex-row', className)}
-      style={{ height, gap }}
+      style={{ height, gap: effectiveGap }}
       onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants">
@@ -174,12 +179,12 @@ export function WorkoutTimeline({
           key={i}
           className="rounded-full"
           style={[
-            { width: w, height, backgroundColor: colour[pieces[i].kind] },
+            { width: Math.max(0, w), height, backgroundColor: colour[pieces[i].kind] },
             grow &&
               arrive(
                 FADE,
                 reduced ? REDUCED_FADE_MS : GROW_MS,
-                reduced ? 0 : (starts[i] / width) * SWEEP_MS
+                reduced ? 0 : Math.max(0, (starts[i] / width) * SWEEP_MS)
               ),
           ]}
         />

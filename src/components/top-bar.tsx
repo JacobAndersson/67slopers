@@ -61,16 +61,17 @@ export function TopBar({
         ) : null}
       </View>
       {title ? (
-        <Text
-          className={cn(
-            'type-row absolute inset-x-20',
-            titleAlign === 'center' ? 'text-center' : 'text-left'
-          )}
-          style={{ top: insets.top + TOP_BAR_GAP + 13 }}
-          numberOfLines={1}
-          role="heading">
-          {title}
-        </Text>
+        <View
+          pointerEvents="none"
+          className="absolute inset-x-20 justify-center"
+          style={{ top: insets.top + TOP_BAR_GAP, height: 56 }}>
+          <Text
+            className={cn('type-row', titleAlign === 'center' ? 'text-center' : 'text-left')}
+            numberOfLines={1}
+            role="heading">
+            {title}
+          </Text>
+        </View>
       ) : null}
       <View className="min-w-12 flex-row items-center justify-end gap-1">{right}</View>
     </View>

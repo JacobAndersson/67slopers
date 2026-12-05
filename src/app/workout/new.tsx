@@ -7,7 +7,8 @@ import { useStore } from '@/lib/store/store';
 /** A blank builder, or one prefilled from the presets library (`?preset=<id>`). */
 export default function NewWorkoutScreen() {
   const router = useRouter();
-  const { preset } = useLocalSearchParams<{ preset?: string }>();
+  const { preset: rawPreset } = useLocalSearchParams<{ preset?: string | string[] }>();
+  const preset = Array.isArray(rawPreset) ? rawPreset[0] : rawPreset;
   const template = findPreset(preset);
   const addWorkout = useStore((s) => s.addWorkout);
   const setDraft = useStore((s) => s.setDraft);
@@ -25,8 +26,12 @@ export default function NewWorkoutScreen() {
         const workout = addWorkout(values);
         router.replace(`/workout/${workout.id}`);
       }}
-      onStart={({ name, description: _description, ...timings }) => {
-        setDraft({ name: name || undefined, timings });
+      onStart={({ name, description, ...timings }) => {
+        setDraft({
+          name: name || undefined,
+          ...(description ? { description } : {}),
+          timings,
+        });
         router.push('/workout/run');
       }}
     />

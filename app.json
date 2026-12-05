@@ -53,13 +53,6 @@
         }
       ],
       [
-        "expo-video",
-        {
-          "supportsBackgroundPlayback": false,
-          "supportsPictureInPicture": false
-        }
-      ],
-      [
         "expo-camera",
         {
           "cameraPermission": "Rivet uses the camera to scan shared workouts and problems, and to photograph walls when you choose to.",
@@ -73,7 +66,7 @@
         {
           "isBackgroundEnabled": false,
           "neverForLocation": true,
-          "bluetoothAlwaysPermission": "67slopers uses Bluetooth to light problems on your MoonBoard."
+          "bluetoothAlwaysPermission": "Rivet uses Bluetooth to light problems on your MoonBoard."
         }
       ],
       "./plugins/with-bundle-inputs",

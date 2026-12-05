@@ -1,4 +1,4 @@
-import { useCallback, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, {
   runOnJS,
@@ -9,6 +9,7 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { PitchMark, Wordmark } from '@/components/rivet-mark';
+import { PALETTE } from '@/lib/theme';
 import {
   arrival,
   FIRST_RUN,
@@ -52,9 +53,9 @@ export function SplashHandoff({
 }
 
 /** Brand colours of the launch screen (p.47): Night ground, the symbol in Glow, the name in Snow. */
-const NIGHT = '#141A2E';
-const GLOW = '#F28C6E';
-const SNOW = '#F8F6F3';
+const NIGHT = PALETTE.night;
+const GLOW = PALETTE.glow;
+const SNOW = PALETTE.snow;
 
 /** Width of the symbol; app.json's splash `imageWidth` is the same, so the first frame matches the native one. */
 export const SPLASH_SYMBOL_WIDTH = 96;
@@ -70,6 +71,11 @@ function fade(time: number, start: number) {
   return 1 - Math.min(1, Math.max(0, (time - start) / REDUCED.crossfade));
 }
 
+function fadeInWorklet(time: number, start: number) {
+  'worklet';
+  return Math.min(1, Math.max(0, (time - start) / REDUCED.crossfade));
+}
+
 /**
  * One clock for the whole hand-off, shared by the overlay and the screen underneath. Pass `enabled`
  * false on web: there is no native splash to hand off from, so it opens straight onto its content.
@@ -80,14 +86,23 @@ export function useSplash(enabled: boolean, firstRun: boolean) {
   const clock = useSharedValue(0);
   const finished = useSharedValue(!enabled);
   const done = useCallback(() => setVisible(false), []);
-  const total = firstRun ? FIRST_RUN_TOTAL : reduced ? REDUCED.crossfade + 60 : LAUNCH_TOTAL;
-  useFrameCallback((frame) => {
+  const total = firstRun
+    ? reduced
+      ? FIRST_RUN_EXIT + REDUCED.crossfade
+      : FIRST_RUN_TOTAL
+    : reduced
+      ? REDUCED.crossfade + 60
+      : LAUNCH_TOTAL;
+  const frameCallback = useFrameCallback((frame) => {
     clock.set(frame.timeSinceFirstFrame);
     if (!finished.get() && frame.timeSinceFirstFrame >= total) {
       finished.set(true);
       runOnJS(done)();
     }
-  }, visible);
+  }, enabled);
+  useEffect(() => {
+    if (!visible) frameCallback.setActive(false);
+  }, [visible, frameCallback]);
   return { visible, clock, firstRun, reduced };
 }
 
@@ -147,7 +162,7 @@ export function RivetSplash({ splash }: { splash: Splash }) {
   const name = useAnimatedStyle(() => {
     const t = clock.get();
     if (reduced)
-      return { opacity: t >= FIRST_RUN.nameDelay ? 1 : 0, transform: [{ translateY: 0 }] };
+      return { opacity: fadeInWorklet(t, FIRST_RUN.nameDelay), transform: [{ translateY: 0 }] };
     const n = firstRunName(t);
     return { opacity: n.opacity, transform: [{ translateY: n.offset }] };
   });

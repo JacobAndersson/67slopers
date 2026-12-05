@@ -26,50 +26,65 @@ export function useMotionSamples(
   const [available, setAvailable] = useState<boolean | null>(null);
 
   useEffect(() => {
+    // Drop stale samples whenever sampling pauses or restarts so old readings never bleed in.
+    samples.current = [];
     if (!active) return;
     let cancelled = false;
     let shownAt = 0;
     let subscription: { remove: () => void } | null = null;
-    DeviceMotion.isAvailableAsync().then((ok) => {
-      if (cancelled) return;
-      setAvailable(ok);
-      if (!ok) return;
-      DeviceMotion.setUpdateInterval(INTERVAL_MS);
-      subscription = DeviceMotion.addListener((m) => {
-        const g = m.accelerationIncludingGravity;
-        if (!g) return;
-        const t = performance.now();
-        const sample: MotionSample = {
-          t,
-          sensorT: g.timestamp,
-          gravity: { x: g.x, y: g.y, z: g.z },
-          rotation: m.rotation
-            ? { alpha: m.rotation.alpha, beta: m.rotation.beta, gamma: m.rotation.gamma }
-            : null,
-          rotationRate: m.rotationRate
-            ? {
-                alpha: m.rotationRate.alpha,
-                beta: m.rotationRate.beta,
-                gamma: m.rotationRate.gamma,
-              }
-            : null,
-          orientation: m.orientation,
-        };
-        const buffer = samples.current;
-        buffer.push(sample);
-        while (buffer.length && buffer[0].t < t - KEEP_MS) buffer.shift();
-        if (t - shownAt >= SHOW_EVERY_MS) {
-          shownAt = t;
-          setLatest(sample);
-          tick.current?.(buffer, t);
-        }
+    DeviceMotion.isAvailableAsync()
+      .then((ok) => {
+        if (cancelled) return;
+        setAvailable(ok);
+        if (!ok) return;
+        DeviceMotion.setUpdateInterval(INTERVAL_MS);
+        subscription = DeviceMotion.addListener((m) => {
+          const g = m.accelerationIncludingGravity;
+          if (!g || !Number.isFinite(g.x) || !Number.isFinite(g.y) || !Number.isFinite(g.z)) {
+            return;
+          }
+          // Subtract linear hand acceleration when available to isolate fused gravity.
+          const a = m.acceleration;
+          const hasLinear =
+            a && Number.isFinite(a.x) && Number.isFinite(a.y) && Number.isFinite(a.z);
+          const gx = hasLinear ? g.x - a.x : g.x;
+          const gy = hasLinear ? g.y - a.y : g.y;
+          const gz = hasLinear ? g.z - a.z : g.z;
+          const t = performance.now();
+          const sample: MotionSample = {
+            t,
+            sensorT: typeof g.timestamp === 'number' ? g.timestamp : t / 1000,
+            gravity: { x: gx, y: gy, z: gz },
+            rotation: m.rotation
+              ? { alpha: m.rotation.alpha, beta: m.rotation.beta, gamma: m.rotation.gamma }
+              : null,
+            rotationRate: m.rotationRate
+              ? {
+                  alpha: m.rotationRate.alpha,
+                  beta: m.rotationRate.beta,
+                  gamma: m.rotationRate.gamma,
+                }
+              : null,
+            orientation: typeof m.orientation === 'number' ? m.orientation : 0,
+          };
+          const buffer = samples.current;
+          buffer.push(sample);
+          while (buffer.length && buffer[0].t < t - KEEP_MS) buffer.shift();
+          if (t - shownAt >= SHOW_EVERY_MS) {
+            shownAt = t;
+            setLatest(sample);
+            tick.current?.(buffer, t);
+          }
+        });
+      })
+      .catch(() => {
+        if (!cancelled) setAvailable(false);
       });
-    });
     return () => {
       cancelled = true;
       subscription?.remove();
     };
   }, [active]);
 
-  return { samples, latest, available };
+  return { samples, latest: active ? latest : null, available };
 }

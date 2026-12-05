@@ -77,34 +77,46 @@ function encodeOptions() {
 
 /** Looks for boards. Ends by itself after a while, or as soon as one is connected. */
 export function search() {
-  turn += 1;
+  const mine = ++turn;
   endSearch();
   stopRetrying();
   useLights.setState({ status: 'searching', devices: [] });
   stopScan = transport.scan(
-    (found) =>
+    (found) => {
+      if (mine !== turn) return;
       useLights.setState((s) => ({
         devices: [...s.devices.filter((d) => d.id !== found.id), found].sort(
           (a, b) => (b.rssi ?? -999) - (a.rssi ?? -999)
         ),
-      })),
+      }));
+    },
     (problem) => {
+      if (mine !== turn) return;
       endSearch();
-      useLights.setState({ status: problem });
+      useLights.setState({ status: problem === 'cancelled' ? 'idle' : problem });
     }
   );
-  searchTimer = setTimeout(() => {
-    if (useLights.getState().status !== 'searching') return;
-    const seen = useLights.getState().devices.length > 0;
-    endSearch();
-    if (!seen) useLights.setState({ status: 'none' });
-  }, SEARCH_MS);
+  // Web Bluetooth shows a modal browser chooser with no fixed scan window.
+  if (transport.canReconnect) {
+    searchTimer = setTimeout(() => {
+      if (mine !== turn || useLights.getState().status !== 'searching') return;
+      const seen = useLights.getState().devices.length > 0;
+      endSearch();
+      if (!seen) useLights.setState({ status: 'none' });
+    }, SEARCH_MS);
+  }
 }
 
 export function cancelSearch() {
   endSearch();
-  if (useLights.getState().status === 'searching') useLights.setState({ status: 'idle' });
+  const { status } = useLights.getState();
+  if (status === 'searching' || status === 'denied' || status === 'off' || status === 'none') {
+    useLights.setState({ status: 'idle' });
+  }
 }
+
+/** Whether the platform can reconnect to a remembered board automatically. */
+export const canAutoReconnect = transport.canReconnect;
 
 /**
  * Every search, connect and disconnect starts a new turn. An attempt that finishes after the
@@ -117,7 +129,10 @@ async function open(target: LightsDevice): Promise<'open' | 'stale' | LightsProb
   const mine = ++turn;
   try {
     await transport.connect(target.id, lost);
-    if (mine !== turn) return 'stale';
+    if (mine !== turn) {
+      await transport.disconnect();
+      return 'stale';
+    }
     useLights.setState({ status: 'connected', device: target, lit: null });
     return 'open';
   } catch (error) {
@@ -131,14 +146,18 @@ async function open(target: LightsDevice): Promise<'open' | 'stale' | LightsProb
 
 /** The link dropped by itself: try to get it back for a while, where the platform allows. */
 function lost() {
-  const { device } = useLights.getState();
+  const { status, device } = useLights.getState();
+  if (status === 'reconnecting') return;
+  stopRetrying();
   if (!device || !transport.canReconnect) {
     useLights.setState({ status: 'idle', device: null, lit: null });
     return;
   }
+  const lostTurn = turn;
   useLights.setState({ status: 'reconnecting', lit: null });
   let attempts = 0;
   const attempt = async () => {
+    if (turn !== lostTurn && useLights.getState().status !== 'reconnecting') return;
     attempts += 1;
     const result = await open(device);
     if (result === 'open' || result === 'stale') return;
@@ -180,9 +199,12 @@ export async function disconnect() {
   turn += 1;
   endSearch();
   stopRetrying();
-  if (useLights.getState().status === 'connected') await send(CLEAR);
-  await transport.disconnect();
+  const wasConnected = useLights.getState().status === 'connected';
+  // Leave `'connected'` before clearing so a refused CLEAR write never triggers `lost()`.
   useLights.setState({ status: 'idle', device: null, lit: null });
+  if (wasConnected) await send(CLEAR);
+  stopRetrying();
+  await transport.disconnect();
 }
 
 /** Forgets the board as well, so it is not reconnected next time. */
@@ -193,8 +215,11 @@ export async function forget() {
 
 async function put(message: string, lit: string | null): Promise<boolean> {
   if (useLights.getState().status !== 'connected') return false;
+  const mine = turn;
   const ok = await send(message);
-  if (ok) useLights.setState({ lit });
+  if (ok && mine === turn && useLights.getState().status === 'connected') {
+    useLights.setState({ lit });
+  }
   return ok;
 }
 

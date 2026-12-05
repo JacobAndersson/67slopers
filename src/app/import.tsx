@@ -31,8 +31,10 @@ import { overviewLine } from '@/lib/workout-words';
  * nothing is saved until the climber chooses to.
  */
 export default function ImportScreen() {
-  const { code = '' } = useLocalSearchParams<{ code?: string }>();
+  const { code: rawCode = '' } = useLocalSearchParams<{ code?: string | string[] }>();
+  const code = Array.isArray(rawCode) ? (rawCode[0] ?? '') : rawCode;
   const router = useRouter();
+  const hydrated = useStore((s) => s.hydrated);
   const workouts = useStore((s) => s.workouts);
   const addWorkout = useStore((s) => s.addWorkout);
   const setDraft = useStore((s) => s.setDraft);
@@ -44,7 +46,9 @@ export default function ImportScreen() {
     const timings = { ...(result.board ? { board: result.board } : {}), steps: result.steps };
     return { timings, facts: workoutFacts(timings), shape: workoutShape(timings) };
   }, [result]);
-  const scanAgain = () => router.replace(Platform.OS === 'web' ? '/' : '/scan');
+  const isWeb = Platform.OS === 'web';
+  const scanAgain = () => router.replace(isWeb ? '/' : '/scan');
+  const retryLabel = isWeb ? 'Back to home' : 'Scan again';
 
   if (!result.ok) {
     return result.error === CODEC_ERRORS.needsUpdate ? (
@@ -52,7 +56,7 @@ export default function ImportScreen() {
         icon={ArrowUpIcon}
         title={'This needs a newer\nversion of Rivet.'}
         body="Update Rivet, then scan the code again."
-        action="Scan again"
+        action={retryLabel}
         onAction={scanAgain}
       />
     ) : (
@@ -61,11 +65,12 @@ export default function ImportScreen() {
         slashed
         title={'That isn’t\na Rivet code.'}
         body="Rivet only reads its own workout and problem codes."
-        action="Scan again"
+        action={retryLabel}
         onAction={scanAgain}
       />
     );
   }
+  if (!hydrated) return <Screen header={<TopBar title="Shared workout" />} />;
 
   const name = result.name ?? 'Shared workout';
   const board = getBoard(result.board);
@@ -83,7 +88,11 @@ export default function ImportScreen() {
             variant="outline"
             className="flex-1"
             onPress={() => {
-              setDraft({ name: result.name, timings });
+              setDraft({
+                name: result.name,
+                ...(result.description ? { description: result.description } : {}),
+                timings,
+              });
               router.replace('/workout/run');
             }}>
             <Icon as={PlayIcon} size={20} />
@@ -121,15 +130,17 @@ export default function ImportScreen() {
         <Text className="type-body mt-5 text-muted">{result.description}</Text>
       ) : null}
 
-      <Card className="mt-5 flex-row px-6 py-5">
+      <Card className="mt-5 flex-row gap-3 px-6 py-5">
         {[
           ['Total time', formatClock(facts.seconds)],
           ['Hangs', String(facts.hangs)],
           ['Sets', String(facts.sets)],
-        ].map(([label, value], i) => (
-          <View key={label} className={i < 2 ? 'w-[110px] gap-1' : 'flex-1 gap-1'}>
+        ].map(([label, value]) => (
+          <View key={label} className="flex-1 gap-1">
             <Text className="type-caption text-muted">{label}</Text>
-            <Text className="type-bignum text-[28px] leading-[30px]">{value}</Text>
+            <Text className="type-bignum text-[28px] leading-[30px]" numberOfLines={1}>
+              {value}
+            </Text>
           </View>
         ))}
       </Card>

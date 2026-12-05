@@ -53,6 +53,7 @@ export default function SessionsScreen() {
               key={`${item.kind}${item.id}`}
               item={item}
               dateStyle="time"
+              showFeel
               onPress={() =>
                 router.push(
                   item.kind === 'hang' ? `/session/${item.id}` : `/climb/session/${item.id}`

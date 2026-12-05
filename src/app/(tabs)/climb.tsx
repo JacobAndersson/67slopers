@@ -6,7 +6,7 @@ import { PlayIcon } from 'phosphor-react-native/src/icons/Play';
 import { PlusIcon } from 'phosphor-react-native/src/icons/Plus';
 import { QrCodeIcon } from 'phosphor-react-native/src/icons/QrCode';
 import { SlidersHorizontalIcon } from 'phosphor-react-native/src/icons/SlidersHorizontal';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { FlatList, Platform, Pressable, ScrollView, View } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
@@ -82,7 +82,7 @@ function ClimbIntro() {
         Climb
       </Text>
       <View className="mt-4 items-center">
-        <MoonBoard width={182} rows={18} holds={sample} labels={false} radius={20} />
+        <MoonBoard width={182} rows={18} layout="2019" holds={sample} labels={false} radius={20} />
       </View>
       <Text className="type-hero mt-12">Your MoonBoard,{'\n'}offline</Text>
       <Text className="type-body mt-3 text-muted">
@@ -148,20 +148,23 @@ function CircuitCard({
 /** The chips run off the right edge; the canvas fades over them so the cut reads as more. */
 function EdgeFade() {
   const { theme } = useAppTheme();
+  const fadeId = useId();
   return (
     <View pointerEvents="none" className="absolute bottom-0 right-0 top-0 w-12">
       <Svg width="100%" height="100%">
         <Defs>
-          <LinearGradient id="chips-fade" x1="0" y1="0" x2="1" y2="0">
+          <LinearGradient id={fadeId} x1="0" y1="0" x2="1" y2="0">
             <Stop offset="0" stopColor={theme.canvas} stopOpacity={0} />
             <Stop offset="1" stopColor={theme.canvas} stopOpacity={1} />
           </LinearGradient>
         </Defs>
-        <Rect width="100%" height="100%" fill="url(#chips-fade)" />
+        <Rect width="100%" height="100%" fill={`url(#${fadeId})`} />
       </Svg>
     </View>
   );
 }
+
+const CircuitSeparator = () => <View className="h-3" />;
 
 /**
  * The Climb tab (design: climb-list, climb-circuits, climb-empty, climb-mine): every problem for
@@ -171,6 +174,7 @@ function EdgeFade() {
 export default function ClimbScreen() {
   const router = useRouter();
   const padding = useTabContentStyle();
+  const hydrated = useClimb((s) => s.hydrated);
   const board = useBoard();
   const filter = useClimbSession((s) => s.filter);
   const saved = useClimb((s) => s.saved);
@@ -193,9 +197,9 @@ export default function ClimbScreen() {
 
   useEffect(() => {
     if (board) autoConnect();
-    // Once per visit to the tab with a board, not on every list change.
+    // Once per active board, not on every list change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [!!board]);
+  }, [board?.board]);
 
   const shown = useMemo(
     () =>
@@ -215,6 +219,7 @@ export default function ClimbScreen() {
     [router]
   );
 
+  if (!hydrated) return <Screen tab />;
   if (!board) return <ClimbIntro />;
 
   const changed = activeFilterCount(filter, bounds);
@@ -225,7 +230,9 @@ export default function ClimbScreen() {
   const missing = getLayout(board.setup.layout).holdSets.filter(
     (id) => !board.setup.holdSets.includes(id)
   );
-  const summary = `${gradeRangeLabel(Math.max(filter.gradeMin, bounds[0]), Math.min(filter.gradeMax, bounds[1]), board.scale)}${DOT}${SORTS.find((s) => s.id === filter.sort)!.label.toLowerCase()}`;
+  const minGrade = Math.min(bounds[1], Math.max(filter.gradeMin, bounds[0]));
+  const maxGrade = Math.max(minGrade, Math.min(filter.gradeMax, bounds[1]));
+  const summary = `${gradeRangeLabel(minGrade, maxGrade, board.scale)}${DOT}${SORTS.find((s) => s.id === filter.sort)!.label.toLowerCase()}`;
   const boardLine = `${getLayout(board.setup.layout).name}${DOT}${board.setup.angle}°`;
 
   const header = (
@@ -326,7 +333,7 @@ export default function ClimbScreen() {
           </View>
           <View className="mt-3 flex-row flex-wrap justify-between gap-x-4">
             <Text className="type-caption shrink text-muted">
-              {filter.tab === 'mine' ? 'Set on this board' : summary}
+              {filter.tab === 'mine' && !changed && !filter.query ? 'Set on this board' : summary}
             </Text>
             <Text className="type-caption text-muted">{plural(shown.length, 'problem')}</Text>
           </View>
@@ -351,25 +358,32 @@ export default function ClimbScreen() {
   );
 
   const [emptyTitle, emptyLine] = EMPTY[filter.tab];
+  const hasActiveFilters = changed > 0 || filter.query.trim().length > 0;
   const empty =
-    filter.tab === 'mine' ? null : (
+    filter.tab === 'mine' && !hasActiveFilters ? null : (
       <View className="items-start pt-10">
         <View className="size-[72px] items-center justify-center rounded-3xl bg-raised">
           <Icon as={MagnifyingGlassIcon} size={28} />
         </View>
         <Text className="type-title mt-5">
-          {hidden > 0 ? 'Nothing here with your holds' : emptyTitle}
+          {hidden > 0
+            ? 'Nothing here with your holds'
+            : filter.tab === 'mine'
+              ? 'No problems match'
+              : emptyTitle}
         </Text>
         <Text className="type-sub mt-2 text-muted">
           {hidden > 0
             ? `${plural(hidden, 'problem needs', 'problems need')} ${missing.map((id) => getHoldSet(id).name).join(' or ')}.`
-            : emptyLine}
+            : filter.tab === 'mine'
+              ? 'Your current search or filters hide the problems you set.'
+              : emptyLine}
         </Text>
         <View className="mt-6 flex-row gap-3">
           {changed || filter.query ? (
             <Button
               variant="outline"
-              className="w-[180px]"
+              className="min-w-[180px]"
               onPress={() => setFilter({ ...DEFAULT_FILTER, tab: filter.tab })}>
               <Text>Clear filters</Text>
             </Button>
@@ -432,7 +446,7 @@ export default function ClimbScreen() {
               />
             );
           }}
-          ItemSeparatorComponent={() => <View className="h-3" />}
+          ItemSeparatorComponent={CircuitSeparator}
           ListHeaderComponent={<View className="pb-3">{header}</View>}
           ListEmptyComponent={
             <Text className="type-sub pb-3 text-muted">

@@ -51,7 +51,11 @@ export function WorkoutCard({
         className="absolute inset-0 rounded-card"
       />
       <View className="flex-row items-start gap-3" pointerEvents="box-none">
-        <View className="flex-1 pt-0.5" pointerEvents="none">
+        <View
+          className="flex-1 pt-0.5"
+          pointerEvents="none"
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants">
           <Text className="type-title" numberOfLines={1}>
             {workout.name}
           </Text>

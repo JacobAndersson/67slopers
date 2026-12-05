@@ -8,6 +8,7 @@ import { Icon } from '@/components/ui/icon';
 import { useScreenScroll } from '@/components/screen';
 import { Text } from '@/components/ui/text';
 import { parseStepperInput } from '@/lib/stepper-input';
+import { useAppTheme } from '@/lib/use-theme';
 import { cn } from '@/lib/utils';
 
 type StepperProps = {
@@ -50,7 +51,9 @@ export function Stepper({
   hint,
   showLabel = true,
 }: StepperProps) {
+  const { theme } = useAppTheme();
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const blurTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const latest = useRef({ value, onChange });
   useEffect(() => {
     latest.current = { value, onChange };
@@ -64,28 +67,37 @@ export function Stepper({
   const rowRef = useRef<View>(null);
   const screenScroll = useScreenScroll();
 
-  // When the keyboard opens for this row, scroll it above the keyboard if it is covered.
+  // When the keyboard opens (or is already open) for this row, scroll it above the keyboard.
   useEffect(() => {
     if (!editing || !screenScroll) return;
-    const sub = Keyboard.addListener('keyboardDidShow', (e) => {
+    const adjust = (keyboardY: number) => {
       rowRef.current?.measureInWindow((_x, y, _w, h) => {
-        const overlap = y + h + 24 - e.endCoordinates.screenY;
+        const overlap = y + h + 24 - keyboardY;
         if (overlap > 0) screenScroll.scrollBy(overlap);
       });
-    });
+    };
+    const metrics = Keyboard.metrics?.();
+    if (metrics?.screenY) adjust(metrics.screenY);
+    const sub = Keyboard.addListener('keyboardDidShow', (e) => adjust(e.endCoordinates.screenY));
     return () => sub.remove();
   }, [editing, screenScroll]);
 
   const clamp = (v: number) => Math.min(max, Math.max(min, v));
-  const bump = (direction: 1 | -1) => {
+  const bump = (direction: 1 | -1): boolean => {
     const { value: current, onChange: change } = latest.current;
     const nextValue = clamp(current + direction * step);
-    if (nextValue !== current) change(nextValue);
+    if (nextValue === current) return false;
+    change(nextValue);
+    return nextValue > min && nextValue < max;
   };
 
   const stop = () => {
     if (timer.current) clearTimeout(timer.current);
     timer.current = null;
+  };
+  const cancelBlurCommit = () => {
+    if (blurTimer.current) clearTimeout(blurTimer.current);
+    blurTimer.current = null;
   };
   // A hold that has started repeating must not add one more step when the finger lifts.
   const repeated = useRef(false);
@@ -98,14 +110,25 @@ export function Stepper({
     repeated.current = false;
     const repeat = () => {
       repeated.current = true;
-      bump(direction);
-      timer.current = setTimeout(repeat, HOLD_INTERVAL_MS);
+      if (bump(direction)) {
+        timer.current = setTimeout(repeat, HOLD_INTERVAL_MS);
+      } else {
+        stop();
+      }
     };
     timer.current = setTimeout(repeat, HOLD_DELAY_MS);
   };
-  useEffect(() => stop, []);
+  useEffect(
+    () => () => {
+      stop();
+      cancelBlurCommit();
+    },
+    []
+  );
 
   const beginEdit = () => {
+    stop();
+    cancelBlurCommit();
     if (inputMode === 'clock') {
       setDraftMinutes(String(Math.floor(value / 60)));
       setDraftSeconds(String(value % 60).padStart(2, '0'));
@@ -116,6 +139,7 @@ export function Stepper({
   };
 
   const commit = () => {
+    cancelBlurCommit();
     const entry =
       inputMode === 'clock' ? { minutes: draftMinutes, seconds: draftSeconds } : { value: draft };
     const nextValue = parseStepperInput(entry, min, max);
@@ -128,6 +152,14 @@ export function Stepper({
   useEffect(() => {
     commitRef.current = commit;
   });
+  const scheduleBlurCommit = () => {
+    cancelBlurCommit();
+    // Defer one tick so switching focus between minutes and seconds cancels the commit.
+    blurTimer.current = setTimeout(() => {
+      blurTimer.current = null;
+      commitRef.current();
+    }, 0);
+  };
   useEffect(() => {
     if (!editing) return;
     const sub = Keyboard.addListener('keyboardDidHide', () => commitRef.current());
@@ -156,6 +188,8 @@ export function Stepper({
             <View className="flex-row items-center gap-1">
               <TextInput
                 className={INPUT_CLASS}
+                cursorColor={theme.text}
+                selectionColor={theme.text}
                 value={draftMinutes}
                 onChangeText={(minutes) => {
                   setDraftMinutes(minutes);
@@ -166,7 +200,9 @@ export function Stepper({
                 autoFocus
                 selectTextOnFocus
                 returnKeyType="next"
+                onFocus={cancelBlurCommit}
                 onSubmitEditing={() => secondsRef.current?.focus()}
+                onBlur={scheduleBlurCommit}
                 blurOnSubmit={false}
                 accessibilityLabel={`${label} minutes`}
               />
@@ -174,6 +210,8 @@ export function Stepper({
               <TextInput
                 ref={secondsRef}
                 className={INPUT_CLASS}
+                cursorColor={theme.text}
+                selectionColor={theme.text}
                 value={draftSeconds}
                 onChangeText={(seconds) => {
                   setDraftSeconds(seconds);
@@ -183,14 +221,17 @@ export function Stepper({
                 maxLength={2}
                 selectTextOnFocus
                 returnKeyType="done"
+                onFocus={cancelBlurCommit}
                 onSubmitEditing={commit}
-                onBlur={commit}
+                onBlur={scheduleBlurCommit}
                 accessibilityLabel={`${label} seconds`}
               />
             </View>
           ) : (
             <TextInput
               className={INPUT_CLASS}
+              cursorColor={theme.text}
+              selectionColor={theme.text}
               value={draft}
               onChangeText={(text) => {
                 setDraft(text);

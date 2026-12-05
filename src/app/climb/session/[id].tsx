@@ -1,7 +1,7 @@
 import { CalendarXIcon } from 'phosphor-react-native/src/icons/CalendarX';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { RepeatIcon } from 'phosphor-react-native/src/icons/Repeat';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { View } from 'react-native';
 
 import { MetricGrid } from '@/components/metric-grid';
@@ -24,10 +24,12 @@ import { findProblem } from '@/lib/moonboard/problems';
 import type { Problem } from '@/lib/moonboard/types';
 import { useClimb, useClimbSession } from '@/lib/store/climb';
 
+const SHORT_WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
 /** "Mon 16 Nov". */
 function dayDate(iso: string): string {
   const date = new Date(iso);
-  return `${date.toLocaleDateString(undefined, { weekday: 'short' })} ${formatShortDate(date)}`;
+  return `${SHORT_WEEKDAYS[date.getDay()]} ${formatShortDate(date)}`;
 }
 
 /**
@@ -37,13 +39,30 @@ function dayDate(iso: string): string {
 export default function BoardSessionScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
+  const hydrated = useClimb((s) => s.hydrated);
   const log = useClimb((s) => s.log);
   const custom = useClimb((s) => s.custom);
   const scale = useClimb((s) => s.gradeScale);
   const setup = useClimb((s) => s.setup);
   const addCircuit = useClimb((s) => s.addCircuit);
   const setRun = useClimbSession((s) => s.setRun);
-  const session = useMemo(() => boardSessions(log).find((s) => s.id === id), [log, id]);
+  const [knownEntries, setKnownEntries] = useState<string[]>([]);
+  const session = useMemo(() => {
+    const all = boardSessions(log);
+    const direct = all.find((s) => s.id === id);
+    if (direct) return direct;
+    // If the first entry of this session was deleted, its derived id shifts to the next entry.
+    if (knownEntries.length > 0) {
+      const known = new Set(knownEntries);
+      return all.find((s) => s.entries.some((e) => known.has(e.id)));
+    }
+    return undefined;
+  }, [log, id, knownEntries]);
+  if (session) {
+    const known = new Set(knownEntries);
+    const missing = session.entries.filter((e) => !known.has(e.id)).map((e) => e.id);
+    if (missing.length > 0) setKnownEntries([...knownEntries, ...missing]);
+  }
   // Only the problems this session touched are looked up, not the whole board.
   const problems = useMemo(() => {
     const found = new Map<string, Problem>();
@@ -55,6 +74,7 @@ export default function BoardSessionScreen() {
     return found;
   }, [session, custom]);
 
+  if (!hydrated) return <Screen header={<TopBar />} />;
   if (!session) {
     return (
       <MissingScreen
@@ -67,21 +87,28 @@ export default function BoardSessionScreen() {
   const where = parseBoardKey(session.board);
   const rows = getLayout(where.layout).rows;
   const unique = [...new Set(session.entries.map((e) => e.problemId))];
+  const climbableIds = unique.filter((problemId) => problems.has(problemId));
   const onThisBoard = !!setup && setup.layout === where.layout && setup.angle === where.angle;
+  const hardest = session.entries.reduce<number | undefined>((best, entry) => {
+    if (!entry.sent) return best;
+    const g = problems.get(entry.problemId)?.grade ?? entry.grade;
+    if (g === undefined) return best;
+    return best === undefined || g > best ? g : best;
+  }, undefined);
 
   return (
     <Screen
       header={<TopBar />}
       contentClassName="gap-0"
       footer={
-        onThisBoard ? (
+        onThisBoard && climbableIds.length > 0 ? (
           <Button
             size="lg"
             onPress={() => {
               const circuit = addCircuit({
                 board: session.board,
                 name: `Session ${formatShortDate(session.startedAt)}`,
-                problemIds: unique.filter((problemId) => problems.has(problemId)),
+                problemIds: climbableIds,
               });
               setRun(startRun(circuit));
               router.push(`/climb/circuit/${circuit.id}/run`);
@@ -102,7 +129,7 @@ export default function BoardSessionScreen() {
           { label: 'Sends', value: `${session.sends} of ${unique.length}` },
           {
             label: 'Hardest send',
-            value: session.hardest !== undefined ? gradeLabel(session.hardest, scale) : '–',
+            value: hardest !== undefined ? gradeLabel(hardest, scale) : '–',
           },
           { label: 'Tries', value: String(session.tries) },
         ]}

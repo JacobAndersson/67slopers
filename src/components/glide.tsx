@@ -36,7 +36,11 @@ function topWithin(node: View, container: View, done: (top: number) => void) {
     const rect = (v: View) => (v as unknown as HTMLElement).getBoundingClientRect();
     done(rect(node).top - rect(container).top);
   } else {
-    node.measureLayout(container, (_left, top) => done(top));
+    node.measureLayout(
+      container,
+      (_left, top) => done(top),
+      () => {}
+    );
   }
 }
 
@@ -73,12 +77,17 @@ export function Glide({ active, watch, still, className, entering, children }: G
     const held = lastStill.current !== still;
     lastStill.current = still;
     if (!active || !outer.current || !container?.current) return;
+    let alive = true;
+    const previous = lastTop.current;
     topWithin(outer.current, container.current, (top) => {
-      const previous = lastTop.current;
+      if (!alive) return;
       lastTop.current = top;
       if (previous === null || held || reduced || Math.abs(previous - top) < 1) return;
       setShift({ dy: previous - top, gliding: false });
     });
+    return () => {
+      alive = false;
+    };
   }, [active, watch, still, container, reduced]);
 
   // One frame later, let go: the transition carries it home.

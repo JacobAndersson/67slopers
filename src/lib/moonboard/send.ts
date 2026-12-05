@@ -32,7 +32,10 @@ export function createSender(
     busy = false;
     const next = waiting;
     waiting = null;
-    if (next) run(next.message).then(next.done);
+    if (next) {
+      if (ok) run(next.message).then(next.done);
+      else next.done(false);
+    }
     return ok;
   }
 

@@ -1,6 +1,7 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ArrowCounterClockwiseIcon } from 'phosphor-react-native/src/icons/ArrowCounterClockwise';
 import { LightbulbFilamentIcon } from 'phosphor-react-native/src/icons/LightbulbFilament';
+import { MountainsIcon } from 'phosphor-react-native/src/icons/Mountains';
 import { TrashIcon } from 'phosphor-react-native/src/icons/Trash';
 import { useEffect, useState } from 'react';
 import { AccessibilityInfo, ScrollView, View, useWindowDimensions } from 'react-native';
@@ -8,6 +9,7 @@ import { AccessibilityInfo, ScrollView, View, useWindowDimensions } from 'react-
 import { Chip } from '@/components/chip';
 import { Field } from '@/components/field';
 import { IconButton } from '@/components/icon-button';
+import { MissingScreen } from '@/components/missing-screen';
 import { MoonBoard, ProblemThumb, RoleSwatch } from '@/components/moon-board';
 import { Screen } from '@/components/screen';
 import { Segmented } from '@/components/segmented';
@@ -20,7 +22,7 @@ import { DOT, plural } from '@/lib/copy';
 import { getLayout } from '@/lib/moonboard/boards';
 import { EMPTY_HOLDS, draftProblem, tapHold } from '@/lib/moonboard/draft';
 import { holdName, parseHold } from '@/lib/moonboard/grid';
-import { GRADES, gradeLabel } from '@/lib/moonboard/grades';
+import { GRADES, gradeAlt, gradeLabel } from '@/lib/moonboard/grades';
 import { light, lightsOff, useLights } from '@/lib/moonboard/lights';
 import { holdCount } from '@/lib/moonboard/problems';
 import { MAX_HOLDS } from '@/lib/moonboard/protocol';
@@ -52,6 +54,7 @@ export default function NewProblemScreen() {
   const { edit } = useLocalSearchParams<{ edit?: string }>();
   const router = useRouter();
   const { width } = useWindowDimensions();
+  const hydrated = useClimb((s) => s.hydrated);
   const board = useBoard();
   const addCustom = useClimb((s) => s.addCustom);
   const updateCustom = useClimb((s) => s.updateCustom);
@@ -66,6 +69,17 @@ export default function NewProblemScreen() {
   const [grade, setGrade] = useState<number | undefined>(editing?.grade);
   const [feet, setFeet] = useState<Feet>(editing?.feet ?? 'any');
   const [note, setNote] = useState(editing?.note ?? '');
+  const [syncedHydrated, setSyncedHydrated] = useState(hydrated);
+  if (!syncedHydrated && hydrated) {
+    setSyncedHydrated(true);
+    if (editing) {
+      setHistory([{ start: editing.start, hold: editing.hold, finish: editing.finish }]);
+      setName(editing.name);
+      setGrade(editing.grade);
+      setFeet(editing.feet);
+      setNote(editing.note ?? '');
+    }
+  }
   const holds = history[history.length - 1];
   // Without sight the grid is hard to aim at: a screen reader also gets a field to type a hold.
   const [reader, setReader] = useState(false);
@@ -87,7 +101,28 @@ export default function NewProblemScreen() {
     []
   );
 
-  if (!board) return null;
+  if (!hydrated) return <Screen header={<TopBar left="close" />} />;
+  if (!board) {
+    return (
+      <MissingScreen
+        icon={MountainsIcon}
+        title={'No board is\nset up yet.'}
+        body="Set up your MoonBoard before setting a problem."
+        action="Set up board"
+        onAction={() => router.replace('/climb/setup')}
+      />
+    );
+  }
+  if (edit && !editing) {
+    return (
+      <MissingScreen
+        icon={MountainsIcon}
+        slashed
+        title={'This problem is\nno longer here.'}
+        body="It was deleted from your board."
+      />
+    );
+  }
   const change = (next: ProblemHolds) => {
     if (next !== holds) setHistory([...history, next]);
   };
@@ -149,14 +184,20 @@ export default function NewProblemScreen() {
             className="-mx-6"
             contentContainerClassName="gap-2 px-6">
             <Chip label="Open" selected={grade === undefined} onPress={() => setGrade(undefined)} />
-            {GRADES.map((_, index) => (
-              <Chip
-                key={index}
-                label={gradeLabel(index, board.scale)}
-                selected={grade === index}
-                onPress={() => setGrade(index)}
-              />
-            ))}
+            {GRADES.map((_, index) => {
+              const primary = gradeLabel(index, board.scale);
+              const duplicateV =
+                board.scale === 'v' &&
+                (gradeLabel(index - 1, 'v') === primary || gradeLabel(index + 1, 'v') === primary);
+              return (
+                <Chip
+                  key={index}
+                  label={duplicateV ? `${primary} (${gradeAlt(index, 'v')})` : primary}
+                  selected={grade === index}
+                  onPress={() => setGrade(index)}
+                />
+              );
+            })}
           </ScrollView>
         </View>
         <View className="gap-2">
@@ -231,6 +272,8 @@ export default function NewProblemScreen() {
       <MoonBoard
         width={Math.min(width - 110, 340)}
         rows={board.rows}
+        layout={board.setup.layout}
+        holdSets={board.setup.holdSets}
         holds={holds}
         lit={connected}
         onHoldPress={(hold) => change(tapHold(holds, hold, role))}

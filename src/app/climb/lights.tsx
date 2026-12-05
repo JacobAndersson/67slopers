@@ -1,8 +1,10 @@
 import { useRouter } from 'expo-router';
 import { BluetoothConnectedIcon } from 'phosphor-react-native/src/icons/BluetoothConnected';
 import { TrashIcon } from 'phosphor-react-native/src/icons/Trash';
+import { useState } from 'react';
 import { View } from 'react-native';
 
+import { ConfirmSheet } from '@/components/confirm-sheet';
 import { LightSettings } from '@/components/light-settings';
 import { Screen } from '@/components/screen';
 import { LargeTitle } from '@/components/section-header';
@@ -19,6 +21,7 @@ export default function LightsScreen() {
   const status = useLights((s) => s.status);
   const device = useLights((s) => s.device);
   const deviceName = useClimb((s) => s.lights.deviceName);
+  const [confirmForget, setConfirmForget] = useState(false);
   const connected = status === 'connected';
   const name = device?.name ?? deviceName;
 
@@ -64,17 +67,27 @@ export default function LightsScreen() {
         </Button>
       )}
       {name ? (
-        <Button
-          variant="ghost"
-          className="mt-3"
-          onPress={async () => {
-            await forget();
-            router.back();
-          }}>
+        <Button variant="outline" className="mt-3" onPress={() => setConfirmForget(true)}>
           <Icon as={TrashIcon} size={20} />
           <Text>Forget this board</Text>
         </Button>
       ) : null}
+
+      <ConfirmSheet
+        open={confirmForget}
+        onClose={() => setConfirmForget(false)}
+        title="Forget this board?"
+        body="Rivet will disconnect and stop reconnecting to these lights until you pair them again."
+        safe={{ label: 'Keep it', onPress: () => setConfirmForget(false) }}
+        destructive={{
+          label: 'Forget board',
+          onPress: async () => {
+            setConfirmForget(false);
+            await forget();
+            router.back();
+          },
+        }}
+      />
     </Screen>
   );
 }

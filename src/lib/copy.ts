@@ -35,6 +35,17 @@ export function countWord(n: number, capital = false): string {
   return capital ? word.charAt(0).toUpperCase() + word.slice(1) : word;
 }
 
+const SHORT_WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const LONG_WEEKDAYS = [
+  'Sunday',
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+  'Saturday',
+];
+
 /** "Today", "Yesterday", the weekday within the week ("Mon"), then "12 Nov". */
 export function shortDay(iso: string, now = new Date()): string {
   const days = Math.round(
@@ -42,7 +53,7 @@ export function shortDay(iso: string, now = new Date()): string {
   );
   if (days <= 0) return 'Today';
   if (days === 1) return 'Yesterday';
-  if (days < 7) return new Date(iso).toLocaleDateString(undefined, { weekday: 'short' });
+  if (days < 7) return SHORT_WEEKDAYS[new Date(iso).getDay()];
   return formatShortDate(iso);
 }
 
@@ -54,8 +65,8 @@ export function dayHeading(iso: string, now = new Date()): string {
   if (days <= 0) return 'Today';
   if (days === 1) return 'Yesterday';
   const date = new Date(iso);
-  if (days < 7) return date.toLocaleDateString(undefined, { weekday: 'long' });
-  return `${date.toLocaleDateString(undefined, { weekday: 'short' })}, ${formatShortDate(date)}`;
+  if (days < 7) return LONG_WEEKDAYS[date.getDay()];
+  return `${SHORT_WEEKDAYS[date.getDay()]}, ${formatShortDate(date)}`;
 }
 
 /**
@@ -95,7 +106,7 @@ const NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday
 /** This week, Monday first: minutes trained each day, and whether the board or hangs led. */
 export function weekBars(items: LogItem[], now = new Date()): WeekDayBar[] {
   const monday = startOfWeek(now).getTime();
-  const today = Math.floor((startOfDay(now).getTime() - monday) / DAY_MS);
+  const today = (now.getDay() + 6) % 7;
   const days = LETTERS.map((label, i) => ({
     label,
     name: NAMES[i],
@@ -105,7 +116,7 @@ export function weekBars(items: LogItem[], now = new Date()): WeekDayBar[] {
     today: i === today,
   }));
   for (const item of items) {
-    const i = Math.floor((startOfDay(new Date(item.at)).getTime() - monday) / DAY_MS);
+    const i = Math.round((startOfDay(new Date(item.at)).getTime() - monday) / DAY_MS);
     if (i < 0 || i > 6) continue;
     days[i].minutes += item.minutes;
     days[i][item.kind === 'climb' ? 'board' : 'hang'] += item.minutes;
@@ -118,8 +129,15 @@ export function weekBars(items: LogItem[], now = new Date()): WeekDayBar[] {
 
 /** "2 sessions · 4-week streak" above the week. */
 export function weekSummary(items: LogItem[], streak: number, now = new Date()): string {
-  const monday = startOfWeek(now).getTime();
-  const count = items.filter((item) => Date.parse(item.at) >= monday).length;
+  const mondayDate = startOfWeek(now);
+  const monday = mondayDate.getTime();
+  const nextMonday = new Date(mondayDate);
+  nextMonday.setDate(nextMonday.getDate() + 7);
+  const end = nextMonday.getTime();
+  const count = items.filter((item) => {
+    const t = Date.parse(item.at);
+    return t >= monday && t < end;
+  }).length;
   const parts = [plural(count, 'session')];
   if (streak > 0) parts.push(`${streak}-week streak`);
   return parts.join(DOT);

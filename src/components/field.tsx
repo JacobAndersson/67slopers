@@ -73,7 +73,8 @@ export const Field = forwardRef<TextInput, FieldProps>(function Field(
             multiline ? 'min-h-[88px] py-3.5' : 'h-[52px]',
             inputClassName
           )}
-          style={multiline ? { textAlignVertical: 'top' } : undefined}
+          {...props}
+          style={[multiline ? { textAlignVertical: 'top' } : undefined, props.style]}
           onFocus={(e) => {
             setFocused(true);
             onFocus?.(e);
@@ -82,7 +83,6 @@ export const Field = forwardRef<TextInput, FieldProps>(function Field(
             setFocused(false);
             onBlur?.(e);
           }}
-          {...props}
         />
         {error ? (
           <Icon as={WarningCircleIcon} weight="fill" size={22} className="mr-4 text-text" />
@@ -138,6 +138,7 @@ export function SearchField({
           onPress={() => onChangeText('')}
           accessibilityRole="button"
           accessibilityLabel="Clear search"
+          hitSlop={6}
           className="size-9 items-center justify-center rounded-full active:bg-raised">
           <Icon as={XIcon} size={18} className="text-muted" />
         </Pressable>

@@ -3,9 +3,9 @@ export const DAY_MS = 24 * 60 * 60 * 1000;
 /** Monday 00:00 local time of the week containing `date`. */
 export function startOfWeek(date: Date): Date {
   const d = new Date(date);
-  d.setHours(0, 0, 0, 0);
   const offset = (d.getDay() + 6) % 7; // Monday = 0
   d.setDate(d.getDate() - offset);
+  d.setHours(0, 0, 0, 0);
   return d;
 }
 
@@ -38,7 +38,8 @@ export function formatClock(totalSeconds: number): string {
 
 /** Compact: under a minute as "7s", otherwise as m:ss. */
 export function formatShort(totalSeconds: number): string {
-  return totalSeconds < 60 ? `${Math.round(totalSeconds)}s` : formatClock(totalSeconds);
+  const s = Math.max(0, Math.round(totalSeconds));
+  return s < 60 ? `${s}s` : formatClock(s);
 }
 
 /** Local time of day, e.g. "18:42". */

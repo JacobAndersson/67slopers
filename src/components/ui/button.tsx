@@ -115,7 +115,7 @@ function Button({ className, variant, size, style, onPressIn, onPressOut, ...pro
       <ButtonPressable
         className={cn(
           buttonVariants({ variant, size }),
-          props.disabled && variant !== 'ghost' && 'border-0 bg-disabled',
+          props.disabled && variant !== 'ghost' && variant !== 'link' && 'border-0 bg-disabled',
           className
         )}
         role="button"

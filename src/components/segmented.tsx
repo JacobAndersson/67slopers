@@ -9,6 +9,7 @@ import Animated, {
 
 import { Text } from '@/components/ui/text';
 import { SPRING_SETTLE } from '@/lib/motion';
+import { PALETTE } from '@/lib/theme';
 import { cn } from '@/lib/utils';
 
 type SegmentedProps<T extends string> = {
@@ -19,6 +20,7 @@ type SegmentedProps<T extends string> = {
   onChange: (value: T) => void;
   /** Track height: 48 by default, 56 or 64 for choices made mid-session. */
   height?: 48 | 56 | 64;
+  accessibilityLabel?: string;
   className?: string;
 };
 
@@ -33,11 +35,12 @@ export function Segmented<T extends string>({
   value,
   onChange,
   height = 48,
+  accessibilityLabel,
   className,
 }: SegmentedProps<T>) {
   const [width, setWidth] = useState(0);
   const index = options.findIndex((option) => option.value === value);
-  const segment = width ? (width - PAD * 2) / options.length : 0;
+  const segment = width && options.length > 0 ? (width - PAD * 2) / options.length : 0;
   const position = useSharedValue(Math.max(0, index));
   const shown = useSharedValue(index >= 0 ? 1 : 0);
   useEffect(() => {
@@ -58,6 +61,7 @@ export function Segmented<T extends string>({
   return (
     <View
       accessibilityRole="radiogroup"
+      accessibilityLabel={accessibilityLabel}
       className={cn('flex-row rounded-full bg-raised', className)}
       style={{ padding: PAD, height }}
       onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
@@ -71,7 +75,7 @@ export function Segmented<T extends string>({
               top: PAD,
               width: segment,
               height: inner,
-              shadowColor: '#0B0F1C',
+              shadowColor: PALETTE.nightDeep,
               shadowOpacity: 0.1,
               shadowRadius: 6,
               shadowOffset: { width: 0, height: 2 },
@@ -87,7 +91,8 @@ export function Segmented<T extends string>({
           <Pressable
             key={option.value}
             accessibilityRole="radio"
-            accessibilityState={{ selected: on }}
+            accessibilityState={{ checked: on }}
+            aria-checked={on}
             onPress={() => onChange(option.value)}
             className="flex-1 flex-row items-center justify-center gap-2 rounded-full"
             style={{ height: inner }}>

@@ -10,6 +10,7 @@ import { Stepper } from '@/components/stepper';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
+import { LABEL_DOT } from '@/lib/copy';
 import type { Felt, LogEntry } from '@/lib/moonboard/types';
 import { cn } from '@/lib/utils';
 
@@ -30,10 +31,16 @@ type LogSendSheetProps = {
  * how the grade felt and a rating, both optional, and a note. One tap to save after Sent it.
  */
 export function LogSendSheet({ open, onClose, tries, sent = true, onSave }: LogSendSheetProps) {
+  const [prevOpen, setPrevOpen] = useState(open);
+  const [instance, setInstance] = useState(0);
+  if (open !== prevOpen) {
+    setPrevOpen(open);
+    if (open) setInstance((n) => n + 1);
+  }
   return (
     <Sheet open={open} onClose={onClose} title="Log this go">
-      {/* Mounted with the sheet, so every opening starts from the counter again. */}
-      <Form tries={tries} sent={sent} onSave={onSave} />
+      {/* Re-keyed on each open, so every opening starts fresh from the counter. */}
+      <Form key={instance} tries={tries} sent={sent} onSave={onSave} />
     </Sheet>
   );
 }
@@ -84,7 +91,7 @@ function Form({
         />
       </View>
       <View className="gap-2.5">
-        <Label>Your rating · optional</Label>
+        <Label>{`Your rating${LABEL_DOT}optional`}</Label>
         <View className="flex-row gap-3.5">
           {[1, 2, 3, 4, 5].map((n) => {
             const on = !!stars && n <= stars;

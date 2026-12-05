@@ -1,5 +1,13 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Modal, Pressable, View, useWindowDimensions } from 'react-native';
+import {
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  View,
+  useWindowDimensions,
+} from 'react-native';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, {
   runOnJS,
@@ -13,6 +21,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Text } from '@/components/ui/text';
 import { EASE_OUT, REDUCED_FADE, SPRING_SETTLE } from '@/lib/motion';
+import { PALETTE } from '@/lib/theme';
 
 const CLOSE_MS = 200;
 /** A flick this fast (px/s) closes the sheet however far it has travelled. */
@@ -86,6 +95,7 @@ export function Sheet({ open, onClose, title, action, children }: SheetProps) {
   }, [open, enter, shown, release, height, unmount, reducedMotion]);
 
   const pan = Gesture.Pan()
+    .enabled(!reducedMotion)
     .activeOffsetY(8)
     .onChange((event) => {
       drag.set(Math.max(0, drag.get() + event.changeY));
@@ -107,6 +117,8 @@ export function Sheet({ open, onClose, title, action, children }: SheetProps) {
     transform: [{ translateY: reducedMotion ? 0 : (1 - shown.get()) * height + drag.get() }],
   }));
 
+  if (!mounted) return null;
+
   return (
     <Modal
       visible={mounted}
@@ -117,19 +129,28 @@ export function Sheet({ open, onClose, title, action, children }: SheetProps) {
         showing.current = true;
         if (open) enter();
       }}
-      statusBarTranslucent>
+      statusBarTranslucent
+      navigationBarTranslucent>
       {/* A modal is its own native root, so gestures need their own root view inside it. */}
       <GestureHandlerRootView style={{ flex: 1 }}>
-        <View className="flex-1 justify-end">
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          className="flex-1 justify-end">
           <Animated.View className="absolute inset-0 bg-scrim" style={scrim}>
-            <Pressable accessibilityLabel="Close" onPress={onClose} className="flex-1" />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Close"
+              onPress={onClose}
+              className="flex-1"
+            />
           </Animated.View>
           <Animated.View
-            className="w-full max-w-3xl gap-5 self-center rounded-t-card bg-surface px-6 pt-2.5 dark:border dark:border-b-0 dark:border-line-strong"
+            className="w-full max-w-3xl self-center rounded-t-card border border-b-0 border-line bg-surface px-6"
             style={[
               {
+                maxHeight: Math.round(height * 0.88),
                 paddingBottom: Math.max(insets.bottom, 24) + 28,
-                shadowColor: '#0B0F1C',
+                shadowColor: PALETTE.nightDeep,
                 shadowOpacity: 0.18,
                 shadowRadius: 20,
                 shadowOffset: { width: 0, height: -8 },
@@ -138,7 +159,7 @@ export function Sheet({ open, onClose, title, action, children }: SheetProps) {
               panel,
             ]}>
             <GestureDetector gesture={pan}>
-              <View className="gap-4">
+              <View className="gap-3 pb-4 pt-3">
                 <View className="h-[5px] w-11 self-center rounded-full bg-line-strong" />
                 {title ? (
                   <View className="flex-row items-center justify-between pt-1">
@@ -146,7 +167,7 @@ export function Sheet({ open, onClose, title, action, children }: SheetProps) {
                       {title}
                     </Text>
                     {action ? (
-                      <Pressable onPress={action.onPress} hitSlop={12} accessibilityRole="button">
+                      <Pressable onPress={action.onPress} hitSlop={14} accessibilityRole="button">
                         <Text className="type-body-b">{action.label}</Text>
                       </Pressable>
                     ) : null}
@@ -154,9 +175,15 @@ export function Sheet({ open, onClose, title, action, children }: SheetProps) {
                 ) : null}
               </View>
             </GestureDetector>
-            {children}
+            <ScrollView
+              bounces={false}
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              contentContainerClassName="gap-5">
+              {children}
+            </ScrollView>
           </Animated.View>
-        </View>
+        </KeyboardAvoidingView>
       </GestureHandlerRootView>
     </Modal>
   );

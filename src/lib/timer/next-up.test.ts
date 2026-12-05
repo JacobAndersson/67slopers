@@ -83,10 +83,32 @@ test('names the hang when the grip changes within a set', () => {
   assert.deepEqual(nextUp(grips, 1), { label: 'Next', value: 'Hang 7 s' });
 });
 
-test('announces the end from the last hang on', () => {
+test('names the last rest before the end, then says Done', () => {
   assert.equal(at(6), null);
-  assert.deepEqual(at(8), { label: 'Next', value: 'Done' });
+  assert.deepEqual(at(8), { label: 'Next', value: 'Recover 3:00' });
+  assert.deepEqual(at(9), { label: 'Next', value: 'Recover 3:00' });
   assert.deepEqual(at(10), { label: 'Next', value: 'Done' });
+});
+
+test('a rest followed by another rest names that rest, never what comes after it', () => {
+  const rests = expandWorkout({
+    steps: [
+      {
+        kind: 'repeat',
+        times: 2,
+        steps: [
+          { kind: 'hang', seconds: 10 },
+          { kind: 'rest', seconds: 10 },
+          { kind: 'rest', seconds: 90 },
+        ],
+      },
+      { kind: 'rest', seconds: 100 },
+    ],
+  });
+  assert.deepEqual(
+    rests.map((_, i) => nextUp(rests, i)?.value ?? null),
+    [null, 'Recover 1:30', 'Set 2 of 2', 'Recover 10 s', 'Recover 1:30', 'Rest 1:40', 'Done', null]
+  );
 });
 
 test('single hangs with a rest after each are their own pattern', () => {

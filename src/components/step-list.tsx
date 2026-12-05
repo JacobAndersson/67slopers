@@ -395,7 +395,7 @@ function StepCard({ step }: { step: EditableTimedStep }) {
             />
           </Pressable>
           {/* A sibling of the card, not inside it: one control per button. */}
-          <View className="absolute right-3 top-3">
+          <View className="absolute bottom-0 right-3 top-0 justify-center">
             <IconButton
               icon={DotsThreeVerticalIcon}
               variant="plain"

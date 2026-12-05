@@ -7,8 +7,9 @@ export function normalizeSettings(value: unknown): Settings {
     sound: typeof record.sound === 'boolean' ? record.sound : DEFAULT_SETTINGS.sound,
     vibration:
       typeof record.vibration === 'boolean' ? record.vibration : DEFAULT_SETTINGS.vibration,
-    genZMode: typeof record.genZMode === 'boolean' ? record.genZMode : false,
     appearance:
-      record.appearance === 'light' || record.appearance === 'dark' ? record.appearance : 'system',
+      record.appearance === 'light' || record.appearance === 'dark'
+        ? record.appearance
+        : DEFAULT_SETTINGS.appearance,
   };
 }

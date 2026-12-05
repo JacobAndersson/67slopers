@@ -1,10 +1,12 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { ListBulletsIcon } from 'phosphor-react-native/src/icons/ListBullets';
 import { PencilSimpleIcon } from 'phosphor-react-native/src/icons/PencilSimple';
 import { PlayIcon } from 'phosphor-react-native/src/icons/Play';
 import { useMemo } from 'react';
 import { View } from 'react-native';
 
 import { IconButton } from '@/components/icon-button';
+import { MissingScreen } from '@/components/missing-screen';
 import { ProblemRow } from '@/components/problem-row';
 import { Screen } from '@/components/screen';
 import { LargeTitle, SectionHeader } from '@/components/section-header';
@@ -22,6 +24,7 @@ import { useClimb, useClimbSession } from '@/lib/store/climb';
 export default function CircuitScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
+  const hydrated = useClimb((s) => s.hydrated);
   const board = useBoard();
   const circuit = useClimb((s) => s.circuits.find((c) => c.id === id));
   const log = useClimb((s) => s.log);
@@ -38,11 +41,15 @@ export default function CircuitScreen() {
     [log, id]
   );
 
+  if (!hydrated) return <Screen header={<TopBar />} />;
   if (!board || !circuit) {
     return (
-      <Screen header={<TopBar />}>
-        <Text className="type-hero">This circuit is{'\n'}no longer here.</Text>
-      </Screen>
+      <MissingScreen
+        icon={ListBulletsIcon}
+        slashed
+        title={'This circuit is\nno longer here.'}
+        body="It was deleted, or the board changed."
+      />
     );
   }
   const grades = circuitGrades(problems);

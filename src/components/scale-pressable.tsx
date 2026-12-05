@@ -1,4 +1,4 @@
-import { forwardRef } from 'react';
+import { forwardRef, useEffect } from 'react';
 import { Platform, Pressable, View, type PressableProps } from 'react-native';
 import Animated, {
   ReduceMotion,
@@ -22,9 +22,12 @@ const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 export type PressFeedback = 'scale' | 'dim';
 
 /** The pressed style and the handlers that drive it, for a Pressable that is not the moving view. */
-export function usePressFeedback(feedback: PressFeedback = 'scale') {
+export function usePressFeedback(feedback: PressFeedback = 'scale', disabled = false) {
   const reduced = useReducedMotion();
   const pressed = useSharedValue(0);
+  useEffect(() => {
+    if (disabled) pressed.set(0);
+  }, [disabled, pressed]);
   const style = useAnimatedStyle(() =>
     feedback === 'scale'
       ? { transform: [{ scale: 1 - (1 - PRESS_SCALE) * pressed.get() }] }
@@ -38,7 +41,7 @@ export function usePressFeedback(feedback: PressFeedback = 'scale') {
   return {
     style,
     onPressIn: () => {
-      if (!still) to(1, PRESS_IN_MS);
+      if (!still && !disabled) to(1, PRESS_IN_MS);
     },
     onPressOut: () => to(0, PRESS_OUT_MS),
   };
@@ -52,18 +55,19 @@ export const ScalePressable = forwardRef<
   View,
   PressableProps & { className?: string; feedback?: PressFeedback }
 >(function ScalePressable(
-  { onPressIn, onPressOut, style, feedback = 'scale', className, ...props },
+  { onPressIn, onPressOut, style, feedback = 'scale', className, disabled, ...props },
   ref
 ) {
-  const press = usePressFeedback(feedback);
+  const press = usePressFeedback(feedback, !!disabled);
   if (Platform.OS === 'web') {
     return (
       <Pressable
         ref={ref}
+        disabled={disabled}
         style={style}
         onPressIn={onPressIn}
         onPressOut={onPressOut}
-        className={cn(className, 'active:opacity-80')}
+        className={cn(className, !disabled && 'active:opacity-80')}
         {...props}
       />
     );
@@ -71,6 +75,7 @@ export const ScalePressable = forwardRef<
   return (
     <AnimatedPressable
       ref={ref}
+      disabled={disabled}
       {...props}
       className={className}
       style={[style as never, press.style]}

@@ -24,8 +24,10 @@ type Props = {
   lineOpacity?: number;
   /** Opacity of the board's tint (design `fill_alpha`, 0x10 by default). */
   fillOpacity?: number;
-  /** An opaque plate under the tint, so the board hides what is behind it. */
+  /** A plate under the tint, so the board hides what is behind it. */
   plate?: string;
+  /** How much of what is behind the plate it hides (1, fully, by default). */
+  plateOpacity?: number;
   /** Fixed width in points; without it the diagram fills its container's width. */
   width?: number;
   style?: ViewStyle;
@@ -47,7 +49,7 @@ function FadingHold({ d, on, ink }: { d: string; on: boolean; ink: string }) {
       withTiming(on ? 1 : 0, {
         duration: GRIP_FADE_MS,
         easing: EASE_OUT,
-        reduceMotion: ReduceMotion.System,
+        reduceMotion: ReduceMotion.Never,
       })
     );
   }, [on, shown]);
@@ -69,6 +71,7 @@ export const HangboardDiagram = memo(function HangboardDiagram({
   lineOpacity = 0x38 / 255,
   fillOpacity = 0x10 / 255,
   plate,
+  plateOpacity = 1,
   width: fixed,
   style,
   accessibilityLabel,
@@ -101,7 +104,7 @@ export const HangboardDiagram = memo(function HangboardDiagram({
           width={width}
           height={height}
           viewBox={`${-sw} ${-sw} ${diagram.width + 2 * sw} ${diagram.height + 2 * sw}`}>
-          {plate ? <Path d={diagram.plate} fill={plate} /> : null}
+          {plate ? <Path d={diagram.plate} fill={plate} fillOpacity={plateOpacity} /> : null}
           <Path
             d={diagram.plate}
             fill={ink}
@@ -126,7 +129,8 @@ export const HangboardDiagram = memo(function HangboardDiagram({
               <Fragment key={hold.id}>
                 <Path
                   d={hold.d}
-                  fill="none"
+                  fill={hold.faint ? ink : 'none'}
+                  fillOpacity={hold.faint ? 0x08 / 255 : undefined}
                   stroke={ink}
                   strokeOpacity={lineOpacity}
                   strokeWidth={sw * 0.8}

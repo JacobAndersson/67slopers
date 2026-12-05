@@ -1,8 +1,9 @@
 import { useKeepAwake } from 'expo-keep-awake';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { CheckIcon } from 'phosphor-react-native/src/icons/Check';
-import { PlayIcon } from 'phosphor-react-native/src/icons/Play';
 import { CheckCircleIcon } from 'phosphor-react-native/src/icons/CheckCircle';
+import { ListBulletsIcon } from 'phosphor-react-native/src/icons/ListBullets';
+import { PlayIcon } from 'phosphor-react-native/src/icons/Play';
 import { useEffect, useMemo, useState } from 'react';
 import { View, useWindowDimensions } from 'react-native';
 import Animated, {
@@ -14,6 +15,7 @@ import Animated, {
 
 import { useLargeText } from '@/hooks/use-large-text';
 import { Appear } from '@/components/appear';
+import { MissingScreen } from '@/components/missing-screen';
 import { MoonBoard, boardWidthFor } from '@/components/moon-board';
 import { Screen } from '@/components/screen';
 import { StatPills } from '@/components/stat-pills';
@@ -26,6 +28,7 @@ import { useBoard } from '@/hooks/use-board';
 import { advance, isDone, runSummary, startRun } from '@/lib/moonboard/circuits';
 import { DOT } from '@/lib/copy';
 import { gradeLabel } from '@/lib/moonboard/grades';
+import { formatMinutes } from '@/lib/moonboard/heat';
 import { light, lightsOff, useLights } from '@/lib/moonboard/lights';
 import { makeEntry } from '@/lib/moonboard/logbook';
 import { displayName } from '@/lib/moonboard/names';
@@ -69,8 +72,10 @@ function Segment({ state }: { state: 'done' | 'current' | 'ahead' }) {
 export default function CircuitRunScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
+  const navigation = useNavigation();
   const { width } = useWindowDimensions();
   const big = useLargeText();
+  const hydrated = useClimb((s) => s.hydrated);
   const board = useBoard();
   const circuit = useClimb((s) => s.circuits.find((c) => c.id === id));
   const run = useClimbSession((s) => s.run);
@@ -88,12 +93,23 @@ export default function CircuitRunScreen() {
 
   useKeepAwake();
 
-  // Each problem lights as it comes up; the wall goes dark when the circuit ends.
+  // Each problem lights as it comes up; the wall goes dark when the circuit ends or leaves.
   useEffect(() => {
     if (!connected) return;
     if (problem) light(problem, problem.id);
     else lightsOff();
   }, [connected, problem]);
+
+  useEffect(() => {
+    const unsub = navigation.addListener('beforeRemove', () => {
+      setRun(null);
+      if (useLights.getState().status === 'connected') void lightsOff();
+    });
+    return () => {
+      unsub();
+      if (useLights.getState().status === 'connected') void lightsOff();
+    };
+  }, [navigation, setRun]);
 
   const results = useMemo(
     () =>
@@ -106,13 +122,18 @@ export default function CircuitRunScreen() {
     [active, board]
   );
 
+  if (!hydrated) return <Screen header={<TopBar left="close" />} />;
   if (!board || !circuit) {
     return (
-      <Screen header={<TopBar left="close" />}>
-        <Text className="type-hero">This circuit is{'\n'}no longer here.</Text>
-      </Screen>
+      <MissingScreen
+        icon={ListBulletsIcon}
+        slashed
+        title={'This circuit is\nno longer here.'}
+        body="It was deleted, or the board changed."
+      />
     );
   }
+  const availableIds = circuit.problemIds.filter((pid) => !!board.find(pid));
   if (!active) {
     // Opened without a run going (a link, or the app was closed): offer to start one.
     return (
@@ -122,9 +143,9 @@ export default function CircuitRunScreen() {
         footer={
           <Button
             size="lg"
-            disabled={circuit.problemIds.length === 0}
+            disabled={availableIds.length === 0}
             onPress={() => {
-              setRun(startRun(circuit));
+              setRun(startRun({ ...circuit, problemIds: availableIds }));
               setStartedAt(Date.now());
               setTries(1);
             }}>
@@ -142,12 +163,13 @@ export default function CircuitRunScreen() {
   }
 
   const record = (sent: boolean) => {
-    if (!problem) return;
-    // A skipped problem that was never tried leaves no trace in the log.
-    if (sent || tries > 0) {
+    if (problem && (sent || tries > 0)) {
       addEntry(makeEntry(problem, board.board, { tries, sent, circuitId: circuit.id }));
     }
-    const after = advance(active, { tries: sent ? Math.max(1, tries) : tries, sent });
+    const after = advance(active, {
+      tries: problem ? (sent ? Math.max(1, tries) : tries) : 0,
+      sent: !!problem && sent,
+    });
     if (isDone(after)) setMinutes(Math.max(1, Math.round((Date.now() - startedAt) / 60000)));
     setRun(after);
     setTries(1);
@@ -202,7 +224,7 @@ export default function CircuitRunScreen() {
             compact
             items={[
               { value: `${summary.sent} of ${summary.total}`, label: 'sent' },
-              { value: `${minutes} min`, label: 'total' },
+              { value: formatMinutes(minutes), label: 'total' },
               { value: String(summary.tries), label: 'tries' },
               { value: hardest >= 0 ? gradeLabel(hardest, board.scale) : '–', label: 'hardest' },
             ]}
@@ -278,6 +300,8 @@ export default function CircuitRunScreen() {
             <MoonBoard
               width={boardWidthFor(width)}
               rows={board.rows}
+              layout={board.setup.layout}
+              holdSets={board.setup.holdSets}
               holds={problem}
               lit={connected}
             />

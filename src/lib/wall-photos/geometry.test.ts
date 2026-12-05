@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { backElevation, horizonTilt, spread, wallAngle, type Vec3 } from './geometry';
+import {
+  backElevation,
+  horizonTilt,
+  portraitMatchesStep,
+  spread,
+  wallAngle,
+  type Vec3,
+} from './geometry';
 import { formatAngle, newId, photoMeta, steadyReading } from './meta';
 import type { MotionSample, Wall } from './types';
 
@@ -28,10 +35,20 @@ test('the back of a phone on an overhang reads the angle past vertical', () => {
   for (const angle of [-10, 0, 25, 40, 60]) close(backElevation(onWall(angle)), angle);
 });
 
-test('top up and top down cancel a camera bump', () => {
+test('top up and top down cancel a camera bump, including on a 90° roof', () => {
   // The bump lifts the top of the phone 2° off the wall: the top-up reading looks 2° less steep,
   // the top-down one 2° steeper.
   close(wallAngle(onWall(40 - 2), onWall(40 + 2)), 40);
+  // Physical 90° roof with a 2° camera bump: top-up tilts to 92°, top-down (rotated 180°) to 88°.
+  const roofUp: Vec3 = { x: 0, y: -G * Math.cos(rad(92)), z: G * Math.sin(rad(92)) };
+  const roofDown: Vec3 = { x: 0, y: G * Math.cos(rad(88)), z: G * Math.sin(rad(88)) };
+  close(wallAngle(roofUp, roofDown), 90, 1e-6);
+  assert.equal(portraitMatchesStep(roofUp, 'topUp'), true);
+  assert.equal(portraitMatchesStep(roofDown, 'topDown'), true);
+  // Landscape orientation must be rejected.
+  assert.equal(portraitMatchesStep({ x: G, y: -0.05, z: 0 }, 'topUp'), false);
+  // Gimbal lock near zenith returns 0 instead of swinging wildly.
+  close(horizonTilt({ x: 0.01, y: 0.01, z: G }), 0);
 });
 
 test('the horizon tilt is measured from the nearest way of holding the phone', () => {

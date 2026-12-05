@@ -65,7 +65,14 @@ export function useTimer(timings: WorkoutTimings, resumeFrom?: engine.RunPositio
     hangResults: results.hangResults,
     totalSets: intervals[0]?.setCount ?? 0,
     /** Wall-clock seconds since start, pauses included. Freezes once the timer stops. */
-    elapsedSeconds: state.status === 'idle' ? 0 : (clock - state.startedAt) / 1000,
+    elapsedSeconds:
+      state.status === 'idle'
+        ? 0
+        : state.status === 'done'
+          ? Math.max(0, (state.phaseStartedAt - state.startedAt) / 1000)
+          : state.status === 'ended'
+            ? Math.max(0, ((state.endedAt ?? clock) - state.startedAt) / 1000)
+            : Math.max(0, (clock - state.startedAt) / 1000),
     start: () => act(engine.start),
     pause: () => act(engine.pause),
     resume: () => act(engine.resume),

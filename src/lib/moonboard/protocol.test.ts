@@ -1,7 +1,17 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { CLEAR, chunks, encodeCorners, encodeProblem, isBoardName } from './protocol';
+import {
+  CLEAR,
+  MAX_HOLDS,
+  UART_SERVICE,
+  chunks,
+  encodeCorners,
+  encodeProblem,
+  hasUartService,
+  isBoardDevice,
+  isBoardName,
+} from './protocol';
 
 const problem = { start: ['A5'], hold: ['B8', 'A9'], finish: ['D18'] };
 
@@ -39,8 +49,13 @@ test('an empty problem is the clear message', () => {
   assert.equal(encodeProblem({ start: [], hold: [], finish: [] }, { rows: 18 }), CLEAR);
 });
 
-test('the corner test lights the four corners in blue', () => {
-  assert.equal(encodeCorners({ rows: 18 }), 'l#P0,P17,P180,P197#');
+test('the corner test lights the four corners asymmetrically so wiring flips show up', () => {
+  const normal = encodeCorners({ rows: 18 });
+  const mirrored = encodeCorners({ rows: 18, mirror: true });
+  const reversed = encodeCorners({ rows: 18, reverse: true });
+  const both = encodeCorners({ rows: 18, mirror: true, reverse: true });
+  assert.equal(normal, 'l#S0,P17,P180,E197#');
+  assert.equal(new Set([normal, mirrored, reversed, both]).size, 4);
 });
 
 test('messages are cut into twenty-byte writes that join back up', () => {
@@ -51,9 +66,30 @@ test('messages are cut into twenty-byte writes that join back up', () => {
   assert.deepEqual(chunks('abc', 2), ['ab', 'c']);
 });
 
-test('board names are recognised whatever their case', () => {
+test('board names and Nordic UART service advertisements are recognised', () => {
   assert.ok(isBoardName('MoonBoard A'));
   assert.ok(isBoardName('Moonboard 7F2C'));
   assert.ok(!isBoardName('Speaker'));
   assert.ok(!isBoardName(null));
+  assert.ok(hasUartService([UART_SERVICE.toUpperCase()]));
+  assert.ok(!hasUartService(['0000180d-0000-1000-8000-00805f9b34fb']));
+  assert.ok(isBoardDevice('A1B2C3D4E5F6', [UART_SERVICE]));
+  assert.ok(!isBoardDevice('Speaker', []));
+});
+
+test('duplicate holds across roles are deduplicated with finish > start > hold precedence', () => {
+  assert.equal(
+    encodeProblem({ start: ['A5', 'A1'], hold: ['A5', 'D18'], finish: ['D18'] }, { rows: 18 }),
+    'l#S0,S4,E54#'
+  );
+});
+
+test('encoded problems never exceed MAX_HOLDS', () => {
+  const many: string[] = [];
+  for (let row = 1; row <= 18; row++) {
+    many.push(`A${row}`, `B${row}`);
+  }
+  const msg = encodeProblem({ start: ['A1'], hold: many, finish: ['K18'] }, { rows: 18 });
+  const body = msg.slice(2, -1).split(',');
+  assert.equal(body.length, MAX_HOLDS);
 });

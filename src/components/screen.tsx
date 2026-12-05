@@ -2,6 +2,7 @@ import { cssInterop } from 'nativewind';
 import {
   createContext,
   useContext,
+  useId,
   useMemo,
   useRef,
   type PropsWithChildren,
@@ -147,17 +148,18 @@ export function Screen({
 /** Content scrolling up fades into the canvas under the status bar, mirroring the dock's fade. */
 function StatusFade({ height }: { height: number }) {
   const { theme } = useAppTheme();
+  const gradientId = useId();
   return (
     <View pointerEvents="none" className="absolute inset-x-0 top-0" style={{ height }}>
       <Svg width="100%" height="100%">
         <Defs>
-          <LinearGradient id="status-fade" x1="0" y1="0" x2="0" y2="1">
+          <LinearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
             <Stop offset="0" stopColor={theme.canvas} stopOpacity={1} />
             <Stop offset="0.6" stopColor={theme.canvas} stopOpacity={0.94} />
             <Stop offset="1" stopColor={theme.canvas} stopOpacity={0} />
           </LinearGradient>
         </Defs>
-        <Rect width="100%" height="100%" fill="url(#status-fade)" />
+        <Rect width="100%" height="100%" fill={`url(#${gradientId})`} />
       </Svg>
     </View>
   );

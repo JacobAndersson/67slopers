@@ -8,11 +8,9 @@ import { PlayIcon } from 'phosphor-react-native/src/icons/Play';
 import { SkipForwardIcon } from 'phosphor-react-native/src/icons/SkipForward';
 import { SlidersHorizontalIcon } from 'phosphor-react-native/src/icons/SlidersHorizontal';
 import { XIcon } from 'phosphor-react-native/src/icons/X';
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
 import Animated, {
-  FadeIn,
-  FadeOut,
   LayoutAnimationConfig,
   ReduceMotion,
   runOnJS,
@@ -26,7 +24,6 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { HangboardDiagram } from '@/components/hangboard-diagram';
-import { BrainrotBoundary } from '@/components/brainrot-boundary';
 import { ConfirmSheet } from '@/components/confirm-sheet';
 import { SetBars } from '@/components/data-bars';
 import { FeelPicker } from '@/components/feel';
@@ -38,13 +35,6 @@ import { TimerPhaseLabel } from '@/components/timer-phase-label';
 import { Button } from '@/components/ui/button';
 import { Text } from '@/components/ui/text';
 import { WorkoutSettings } from '@/components/workout-settings';
-import { CLIPS } from '@/lib/brainrot/generated';
-import {
-  bucketsByGame,
-  createBucketRotation,
-  hangOrdinal,
-  splitHeight,
-} from '@/lib/brainrot/rotation';
 import { getBoard, gripShortName } from '@/lib/boards';
 import { countWord, DOT, plural } from '@/lib/copy';
 import { sessionVerdict } from '@/lib/session-sets';
@@ -74,12 +64,11 @@ import { useAppTheme } from '@/lib/use-theme';
 import { cn } from '@/lib/utils';
 import { workoutFacts } from '@/lib/workout-summary';
 
-const BrainrotVideo = lazy(() => import('@/components/brainrot-video'));
-
 /** The ground crossfades between states in this long (brand: state change 250 ms). */
 const GROUND_MS = 250;
-/** How long the timer panel takes to glide into and out of the Gen Z split. */
-const SPLIT_MS = 300;
+/** How much of the fill stays while paused. */
+const PAUSED_FILL = 0.35;
+
 /** The display tick; the rising fill glides between ticks over the same span. */
 const FILL_STEP_MS = 100;
 /** The quiet beat on Night between the timer stopping and the summary. */
@@ -180,7 +169,6 @@ function MainControl({
   disc,
   glyph,
   wide,
-  compact,
   swap,
   onPress,
 }: {
@@ -189,7 +177,6 @@ function MainControl({
   disc: string;
   glyph: string;
   wide?: boolean;
-  compact?: boolean;
   swap: Swap;
   onPress: () => void;
 }) {
@@ -199,7 +186,7 @@ function MainControl({
       accessibilityRole="button"
       accessibilityLabel={label}
       className={cn('items-center justify-center rounded-full', wide ? 'flex-1' : 'w-44')}
-      style={{ height: compact ? 72 : 88, backgroundColor: disc }}>
+      style={{ height: 88, backgroundColor: disc }}>
       <Animated.View
         key={label}
         entering={swap.in}
@@ -261,7 +248,8 @@ function FactRow({ label, value }: { label: string; value: string }) {
  * Summary blocks follow each other in, lifting 8 pt on the Rivet spring. They start once the
  * ground is fully Snow, so text never sits half-faded on a passing grey.
  */
-const summaryEnter = (index: number) => liftIn(SUMMARY_GROUND_MS + index * 50);
+const summaryEnter = (index: number, reduced: boolean) =>
+  liftIn(SUMMARY_GROUND_MS + index * 50, reduced);
 
 /** One bar of the Pitch rising after `delay`, on the Rivet spring (a fade under reduced motion). */
 function useRise(delay: number, reduced: boolean) {
@@ -269,7 +257,11 @@ function useRise(delay: number, reduced: boolean) {
   useEffect(() => {
     rise.set(
       reduced
-        ? withTiming(1, { duration: REDUCED_FADE_MS, easing: EASE_OUT })
+        ? withTiming(1, {
+            duration: REDUCED_FADE_MS,
+            easing: EASE_OUT,
+            reduceMotion: ReduceMotion.Never,
+          })
         : withDelay(delay, withSpring(1, SPRING_SETTLE))
     );
   }, [rise, delay, reduced]);
@@ -290,7 +282,7 @@ function RisingPitch({ ended }: { ended?: boolean }) {
   return (
     <PitchMark
       width={80}
-      color={ended ? 'rgba(248, 246, 243, 0.4)' : PALETTE.glow}
+      color={ended ? `${PALETTE.snow}66` : PALETTE.glow}
       barStyles={[first, second, third]}
     />
   );
@@ -300,6 +292,8 @@ type RunnerProps = {
   timings: WorkoutTimings;
   /** Display name for the session. */
   name: string;
+  /** Optional description to keep if an unsaved draft is saved at the end. */
+  description?: string;
   /** The saved workout this run belongs to. Absent for a temporary workout. */
   workoutId?: string;
   /** Prefill for the "save this workout" prompt shown after a temporary workout. */
@@ -316,13 +310,14 @@ type RunnerProps = {
  * word. The interval rises from the bottom in a deeper step of the same colour; the grip is
  * drawn on the board and named under it while it is news; set pills show the whole session; Next speaks only
  * when the pattern breaks. While it runs there is one control, Pause; Back and Skip come with
- * Resume, and Paused goes Snow under a band of the phase it stopped in. The X ends it (a sheet
+ * Resume, and Paused keeps the phase colour with its fill frozen and washed out. The X ends it (a sheet
  * asks first). Done is Night for a breath, then the summary: how it felt, the facts, a note,
  * and for an unsaved workout the offer to keep it.
  */
 export function Runner({
   timings,
   name,
+  description,
   workoutId,
   saveNameDefault = '',
   resume,
@@ -335,8 +330,6 @@ export function Runner({
   const insets = useSafeAreaInsets();
   const { width, height, fontScale } = useWindowDimensions();
   const [rootHeight, setRootHeight] = useState(height);
-  const [rotation] = useState(() => createBucketRotation(bucketsByGame(CLIPS)));
-  const [restart, setRestart] = useState(0);
 
   const addSession = useStore((s) => s.addSession);
   const updateSession = useStore((s) => s.updateSession);
@@ -349,27 +342,40 @@ export function Runner({
   const finished = timer.status === 'done' || timer.status === 'ended';
   const isDraft = !workoutId;
 
-  const [startedAt] = useState(() => resume?.startedAt ?? new Date().toISOString());
+  const [startedAt, setStartedAt] = useState<string>(
+    () => resume?.startedAt ?? new Date().toISOString()
+  );
+  const startedCaptured = useRef(!!resume);
+  useEffect(() => {
+    if (!startedCaptured.current && !idle) {
+      startedCaptured.current = true;
+      setStartedAt(new Date().toISOString());
+    }
+  }, [idle]);
   const [feel, setFeel] = useState<Feel | undefined>();
   const [saveName, setSaveName] = useState(saveNameDefault);
   const [note, setNote] = useState('');
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const leaving = useRef(false);
+  const timerRef = useRef(timer);
+  useEffect(() => {
+    timerRef.current = timer;
+  }, [timer]);
   /** True when the confirm sheet itself paused a running timer, so Keep going resumes it. */
   const pausedForConfirm = useRef(false);
   const askConfirm = useCallback(() => {
-    pausedForConfirm.current = timer.status === 'running';
-    if (pausedForConfirm.current) timer.pause();
+    pausedForConfirm.current = timerRef.current.status === 'running';
+    if (pausedForConfirm.current) timerRef.current.pause();
     setConfirmOpen(true);
-  }, [timer]);
+  }, []);
   const keepGoing = useCallback(() => {
     setConfirmOpen(false);
     if (pausedForConfirm.current) {
       pausedForConfirm.current = false;
-      timer.resume();
+      timerRef.current.resume();
     }
-  }, [timer]);
+  }, []);
   /** Set once the finished run has been written to history. */
   const sessionId = useRef<string | null>(null);
   /**
@@ -413,7 +419,7 @@ export function Runner({
       e.preventDefault();
       askConfirm();
     });
-  }, [navigation, idle, finished, timer, askConfirm]);
+  }, [navigation, idle, finished, askConfirm]);
 
   // The session is written the moment the timer stops, so closing the app on the summary
   // loses nothing. The grade, the note and the save prompt only add to it.
@@ -431,7 +437,7 @@ export function Runner({
       ).toISOString(),
       completedSets,
       totalSets,
-      completed: status === 'done',
+      completed: status === 'done' && completedSets === totalSets,
       hangs: hangResults,
     }).id;
   }, [
@@ -457,7 +463,11 @@ export function Runner({
   const finish = () => {
     const trimmed = saveName.trim();
     if (isDraft && trimmed && sessionId.current) {
-      const saved = addWorkout({ name: trimmed, ...timings });
+      const saved = addWorkout({
+        name: trimmed,
+        ...(description ? { description } : {}),
+        ...timings,
+      });
       updateSession(sessionId.current, { workoutId: saved.id, workoutName: trimmed });
     }
     leaving.current = true;
@@ -504,18 +514,11 @@ export function Runner({
       ? `${cue.prefix}${DOT}${grip}`
       : grip
     : (interval.label ?? (interval.phase === 'hang' ? '' : timer.nextHang?.label) ?? '');
-  const compact = settings.genZMode && !finished;
 
   // What the screen wears: Ready on the canvas (Night in dark), a session colour while it
-  // runs, Snow with a band of the stopped phase when paused.
+  // runs, the same colour when paused.
   const state = stateOf(interval);
-  const ground = idle
-    ? dark
-      ? theme.surface
-      : theme.canvas
-    : paused
-      ? PALETTE.snow
-      : SESSION[state].ground;
+  const ground = idle ? (dark ? theme.surface : theme.canvas) : SESSION[state].ground;
   const ink = idle ? theme.text : SESSION[state].fg;
   const disc = ink;
   const glyph = ink === PALETTE.night ? PALETTE.snow : ground;
@@ -539,29 +542,13 @@ export function Runner({
     ? 0
     : Math.min(interval.setCount, interval.setIndex + (interval.recover ? 1 : 0));
 
-  // Gen Z mode shares the screen with gameplay: the timer keeps 40% or what it needs.
+  // The digits get whatever the header and footer leave of the screen.
   const [headerHeight, setHeaderHeight] = useState(220);
   const [footerHeight, setFooterHeight] = useState(200);
-  const requiredHeight = headerHeight + footerHeight + 110 * fontScale;
-  const panelHeight = splitHeight(rootHeight, requiredHeight, compact);
-  const split = panelHeight < rootHeight;
-  const panelHeightValue = useSharedValue(panelHeight);
-  useEffect(() => {
-    // Under reduced motion the panel takes its new height at once and the gameplay fades.
-    panelHeightValue.set(
-      reducedMotion
-        ? panelHeight
-        : withTiming(panelHeight, { duration: SPLIT_MS, easing: EASE_OUT })
-    );
-  }, [panelHeight, panelHeightValue, reducedMotion]);
-  const animatedPanelStyle = useAnimatedStyle(() => ({ height: panelHeightValue.get() }));
-  const ordinal = hangOrdinal(timer.engineState);
-  const clipId = compact ? rotation.clipAt(ordinal) : undefined;
-  const clip = CLIPS.find((entry) => entry.id === clipId);
 
   // One size for every interval of the run, so a 3:00 rest and a 7 s hang draw the same digits.
   // Ready keeps it too, unless the workout's total is wider than any interval.
-  const room = panelHeight - headerHeight - footerHeight - 24;
+  const room = rootHeight - headerHeight - footerHeight - 24;
   const shapes = useMemo(() => runShapes(intervals), [intervals]);
   const runSize = countSize(shapes, width, room, fontScale);
   const digitSize = idle ? Math.min(runSize, countSize([shape], width, room, fontScale)) : runSize;
@@ -579,11 +566,10 @@ export function Runner({
     action();
   };
 
-  // The interval rises from the bottom, linearly with time, with a 3 pt edge on top, and stops
-  // under the header so no control ever sits on its edge. Each interval mounts its own fill, so
-  // a new one starts empty instead of sliding down from the last one's level.
-  const fillRoom = Math.max(0, panelHeight - headerHeight);
-  const fillHeight = (idle || finished ? 0 : timer.progress) * fillRoom;
+  // The interval rises from the bottom, linearly with time, with a 3 pt edge on top, all the way
+  // to the top of the screen, so a full fill means the interval is over. Each interval mounts its
+  // own fill, so a new one starts empty instead of sliding down from the last one's level.
+  const fillHeight = (idle || finished ? 0 : timer.progress) * rootHeight;
 
   // Screen readers hear each new phase once, on both platforms; never the countdown itself.
   useEffect(() => {
@@ -628,7 +614,7 @@ export function Runner({
               height={8}
               gap={6}
               color={PALETTE.snow}
-              track="rgba(255, 255, 255, 0.16)"
+              track={`${PALETTE.snow}29`}
               className="mt-5 w-[222px]"
             />
           </Animated.View>
@@ -649,14 +635,14 @@ export function Runner({
     return (
       // Night stays under the summary while its ground fades in, so there is no blank frame.
       <View className="flex-1" style={{ backgroundColor: PALETTE.night }}>
-        <Animated.View entering={FadeIn.duration(SUMMARY_GROUND_MS)} className="flex-1 bg-canvas">
+        <Animated.View entering={fadeIn(SUMMARY_GROUND_MS)} className="flex-1 bg-canvas">
           <StatusBar style={dark ? 'light' : 'dark'} />
           <ScrollView
             className="flex-1"
             keyboardShouldPersistTaps="handled"
             contentContainerClassName="px-6 pb-8"
             contentContainerStyle={{ paddingTop: insets.top + 38 }}>
-            <Animated.View entering={summaryEnter(0)}>
+            <Animated.View entering={summaryEnter(0, reducedMotion)}>
               <SetBars
                 done={timer.completedSets}
                 total={timer.totalSets}
@@ -667,16 +653,16 @@ export function Runner({
               </Text>
               <Text className="type-body mt-2 text-[20px] leading-[27px] text-muted">{sub}</Text>
             </Animated.View>
-            <Animated.View entering={summaryEnter(1)} className="mt-6 gap-3">
+            <Animated.View entering={summaryEnter(1, reducedMotion)} className="mt-6 gap-3">
               <Text className="type-body-b">How did it feel?</Text>
               <FeelPicker value={feel} onChange={grade} />
             </Animated.View>
-            <Animated.View entering={summaryEnter(2)} className="mt-6">
+            <Animated.View entering={summaryEnter(2, reducedMotion)} className="mt-6">
               <FactRow label="Time" value={formatClock(timer.elapsedSeconds)} />
               <FactRow label="Time hanging" value={formatClock(hung)} />
               <FactRow label="Full hangs" value={`${full} of ${facts.hangs}`} />
             </Animated.View>
-            <Animated.View entering={summaryEnter(3)} className="mt-6 gap-1.5">
+            <Animated.View entering={summaryEnter(3, reducedMotion)} className="mt-6 gap-1.5">
               <Text className="type-body-b">Note</Text>
               <Field
                 value={note}
@@ -690,7 +676,7 @@ export function Runner({
               />
             </Animated.View>
             {isDraft ? (
-              <Animated.View entering={summaryEnter(4)} className="mt-6 gap-1.5">
+              <Animated.View entering={summaryEnter(4, reducedMotion)} className="mt-6 gap-1.5">
                 <Text className="type-body-b">Keep this workout?</Text>
                 <Field
                   value={saveName}
@@ -722,239 +708,197 @@ export function Runner({
   const swap: Swap = reducedMotion
     ? { in: fadeIn(), out: fadeOut() }
     : { in: SWAP_IN, out: SWAP_OUT };
-  const stoppedGround = SESSION[state].ground;
 
   return (
     // The screen arrives whole: only what changes after it opens animates in.
     <LayoutAnimationConfig skipEntering>
       <View
-        className="flex-1"
-        style={{ backgroundColor: compact ? theme.canvas : ground }}
+        className="flex-1 overflow-hidden"
+        style={{ backgroundColor: ground }}
         onLayout={(e) => setRootHeight(e.nativeEvent.layout.height)}>
         <StatusBar style={idle && dark ? 'light' : 'dark'} />
+        {fade ? (
+          <FadingGround key={`fade-${fade.id}`} color={fade.color} onDone={() => setFade(null)} />
+        ) : null}
+        {/* The interval rising from the bottom in the deeper step of the same colour. */}
         <Animated.View
-          style={[{ overflow: 'hidden', backgroundColor: ground }, animatedPanelStyle]}>
-          {fade ? (
-            <FadingGround key={fade.id} color={fade.color} onDone={() => setFade(null)} />
-          ) : null}
-          {/* The interval rising from the bottom in the deeper step of the same colour. */}
-          <Animated.View
-            key={index}
-            pointerEvents="none"
-            style={{
-              position: 'absolute',
-              left: 0,
-              right: 0,
-              bottom: 0,
-              height: fillHeight,
-              backgroundColor: SESSION[state].elapsed,
-              borderTopWidth: 3,
-              borderTopColor: SESSION[state].edge,
-              // Paused is Snow (design timer-paused): the fill fades out with the ground and
-              // comes back on Resume at the level it stopped.
-              opacity: running ? 1 : 0,
-              // Linear between the timer's 100 ms ticks, so the level rises continuously.
-              transitionProperty: running ? ['height', 'opacity'] : 'opacity',
-              transitionDuration: running ? [FILL_STEP_MS, GROUND_MS] : GROUND_MS,
-              transitionTimingFunction: running ? ['linear', CSS_EASE_OUT] : CSS_EASE_OUT,
-            }}
-          />
-          {paused ? (
-            // A stopped clock never looks like a running one: the ground goes Snow and a band
-            // of the phase it stopped in stays behind the header.
-            <View
-              pointerEvents="none"
-              className="absolute inset-x-0 top-0"
-              style={{ height: headerHeight, backgroundColor: stoppedGround }}
-            />
-          ) : null}
+          key={`fill-${index}`}
+          pointerEvents="none"
+          style={{
+            position: 'absolute',
+            left: 0,
+            right: 0,
+            bottom: 0,
+            height: fillHeight,
+            backgroundColor: SESSION[state].elapsed,
+            borderTopWidth: 3,
+            borderTopColor: SESSION[state].edge,
+            // Paused keeps the phase's ground and freezes the fill where it stopped, washed
+            // out, so the screen stays one colour and still reads as stopped; Resume brings
+            // it back to full at the same level.
+            opacity: running ? 1 : paused ? PAUSED_FILL : 0,
+            // Linear between the timer's 100 ms ticks, so the level rises continuously.
+            transitionProperty: running ? ['height', 'opacity'] : 'opacity',
+            transitionDuration: running ? [FILL_STEP_MS, GROUND_MS] : GROUND_MS,
+            transitionTimingFunction: running ? ['linear', CSS_EASE_OUT] : CSS_EASE_OUT,
+          }}
+        />
 
-          <View className="flex-1">
-            <View
-              onLayout={(e) => setHeaderHeight(e.nativeEvent.layout.height)}
-              style={{ paddingTop: buttonsTop }}
-              className="pb-3">
-              <View className="flex-row items-center justify-between px-3">
-                <GroundButton
-                  icon={XIcon}
-                  label={idle ? 'Close' : 'End session'}
-                  color={ink}
-                  onPress={onClose}
-                />
-                {idle ? (
-                  <Text
-                    className="type-body-b flex-1 px-2 text-center"
-                    style={{ color: ink }}
-                    numberOfLines={1}>
-                    {name}
-                  </Text>
-                ) : null}
-                <GroundButton
-                  icon={SlidersHorizontalIcon}
-                  label="Session settings"
-                  color={ink}
-                  onPress={() => setSettingsOpen(true)}
-                />
-              </View>
-              <View className="mt-2.5 px-6">
-                <TimerPhaseLabel label={phaseWord} line={line} color={ink} />
-              </View>
+        <View className="flex-1">
+          <View
+            onLayout={(e) => setHeaderHeight(e.nativeEvent.layout.height)}
+            style={{ paddingTop: buttonsTop }}
+            className="pb-3">
+            <View className="flex-row items-center justify-between px-3">
+              <GroundButton
+                icon={XIcon}
+                label={idle ? 'Close' : 'End session'}
+                color={ink}
+                onPress={onClose}
+              />
+              {idle ? (
+                <Text
+                  className="type-body-b flex-1 px-2 text-center"
+                  style={{ color: ink }}
+                  numberOfLines={1}>
+                  {name}
+                </Text>
+              ) : null}
+              <GroundButton
+                icon={SlidersHorizontalIcon}
+                label="Session settings"
+                color={ink}
+                onPress={() => setSettingsOpen(true)}
+              />
             </View>
+            <View className="mt-2.5 px-6">
+              <TimerPhaseLabel label={phaseWord} line={line} color={ink} />
+            </View>
+          </View>
 
-            {board && !compact ? (
-              // Shown only while the grip is news (gripCue). Hidden, it keeps its room, so the
-              // digits never move; under reduced motion this is still a fade, not motion.
-              <Animated.View
-                className="items-center pt-3.5"
-                style={{
-                  opacity: cue.show ? 1 : 0,
-                  transitionProperty: 'opacity',
-                  transitionDuration: BOARD_FADE_MS,
-                  transitionTimingFunction: CSS_EASE_OUT,
-                }}>
-                <HangboardDiagram
-                  animated
-                  board={timings.board!}
-                  active={cue.holds}
-                  color={ink}
-                  width={boardWidth}
-                  plate={paused ? PALETTE.snow : ground}
-                  strokeWidth={1.2}
-                  lineOpacity={0x40 / 255}
-                  fillOpacity={0x0a / 255}
-                />
-              </Animated.View>
-            ) : null}
-            {/* Always there, so the digits never move when a caption comes or goes; a new one
+          {board ? (
+            // Shown only while the grip is news (gripCue). Hidden, it keeps its room, so the
+            // digits never move; under reduced motion this is still a fade, not motion.
+            <Animated.View
+              className="items-center pt-3.5"
+              style={{
+                opacity: cue.show ? 1 : 0,
+                transitionProperty: 'opacity',
+                transitionDuration: BOARD_FADE_MS,
+                transitionTimingFunction: CSS_EASE_OUT,
+              }}>
+              <HangboardDiagram
+                animated
+                board={timings.board!}
+                active={cue.holds}
+                color={ink}
+                width={boardWidth}
+                plate={ground}
+                // See-through enough that the rising fill reads through the board.
+                plateOpacity={0.6}
+                strokeWidth={1.2}
+                lineOpacity={0x40 / 255}
+                fillOpacity={0x0a / 255}
+              />
+            </Animated.View>
+          ) : null}
+          {/* Always there, so the digits never move when a caption comes or goes; a new one
               crossfades over the old. */}
-            <View className="px-6">
+          <View className="px-6">
+            <Animated.View
+              key={caption}
+              entering={fadeIn()}
+              exiting={fadeOut()}
+              pointerEvents="none">
+              <Text className="type-body-b text-center" style={{ color: ink }} numberOfLines={1}>
+                {caption || ' '}
+              </Text>
+            </Animated.View>
+          </View>
+
+          <View className="flex-1 items-center justify-center pb-4">
+            <TimerCount
+              key={shape}
+              text={count}
+              shape={shape}
+              size={digitSize}
+              color={ink}
+              reduced={reducedMotion}
+              label={
+                idle ? `${count} in all` : `${count} ${interval.seconds >= 60 ? '' : 'seconds'}`
+              }
+            />
+          </View>
+
+          <View
+            onLayout={(e) => setFooterHeight(e.nativeEvent.layout.height)}
+            className="items-center px-6"
+            style={{ paddingBottom: Math.max(insets.bottom, 16) + 6 }}>
+            <SetBars
+              done={setsDone}
+              total={interval.setCount}
+              current={idle || interval.phase === 'done' ? undefined : interval.setIndex}
+              height={8}
+              gap={6}
+              color={ink}
+              track={`${ink}40`}
+              className="w-[222px]"
+            />
+            <View className="mt-6 min-h-[26px] self-stretch">
               <Animated.View
-                key={caption}
+                key={next ?? ''}
                 entering={fadeIn()}
                 exiting={fadeOut()}
                 pointerEvents="none">
-                <Text className="type-body-b text-center" style={{ color: ink }} numberOfLines={1}>
-                  {caption || ' '}
+                <Text
+                  className="type-body-b text-center text-[19px] leading-[26px]"
+                  style={{ color: ink }}
+                  numberOfLines={1}>
+                  {next ?? ''}
                 </Text>
               </Animated.View>
             </View>
-
-            <View className="flex-1 items-center justify-center pb-4">
-              <TimerCount
-                key={shape}
-                text={count}
-                shape={shape}
-                size={digitSize}
-                color={ink}
-                reduced={reducedMotion}
-                label={
-                  idle ? `${count} in all` : `${count} ${interval.seconds >= 60 ? '' : 'seconds'}`
-                }
-              />
-            </View>
-
-            <View
-              onLayout={(e) => setFooterHeight(e.nativeEvent.layout.height)}
-              className="items-center px-6"
-              style={{ paddingBottom: split ? 12 : Math.max(insets.bottom, 16) + 6 }}>
-              <SetBars
-                done={setsDone}
-                total={interval.setCount}
-                current={idle || interval.phase === 'done' ? undefined : interval.setIndex}
-                height={8}
-                gap={6}
-                color={ink}
-                track={`${ink}40`}
-                className="w-[222px]"
-              />
-              <View className="mt-6 min-h-[26px] self-stretch">
+            <View className="mt-[42px] w-full flex-row items-center justify-center">
+              {paused ? (
                 <Animated.View
-                  key={next ?? ''}
-                  entering={fadeIn()}
-                  exiting={fadeOut()}
-                  pointerEvents="none">
-                  <Text
-                    className="type-body-b text-center text-[19px] leading-[26px]"
-                    style={{ color: ink }}
-                    numberOfLines={1}>
-                    {next ?? ''}
-                  </Text>
+                  key="back"
+                  entering={swap.in}
+                  exiting={swap.out}
+                  className="absolute inset-y-0 left-0 justify-center">
+                  <GroundButton
+                    icon={ArrowCounterClockwiseIcon}
+                    label="Back to the start of this interval"
+                    color={ink}
+                    onPress={act(timer.back)}
+                  />
                 </Animated.View>
-              </View>
-              <View
-                className={cn(
-                  'w-full flex-row items-center justify-center',
-                  compact ? 'mt-4' : 'mt-[42px]'
-                )}>
-                {paused ? (
-                  <Animated.View
-                    key="back"
-                    entering={swap.in}
-                    exiting={swap.out}
-                    className="absolute inset-y-0 left-0 justify-center">
-                    <GroundButton
-                      icon={ArrowCounterClockwiseIcon}
-                      label="Back to the start of this interval"
-                      color={ink}
-                      onPress={act(() => {
-                        setRestart((value) => value + 1);
-                        timer.back();
-                      })}
-                    />
-                  </Animated.View>
-                ) : null}
-                <MainControl
-                  icon={running ? PauseIcon : PlayIcon}
-                  label={idle ? 'Start' : paused ? 'Resume' : 'Pause'}
-                  disc={disc}
-                  glyph={glyph}
-                  wide={idle}
-                  compact={compact}
-                  swap={swap}
-                  onPress={act(idle ? timer.start : paused ? timer.resume : timer.pause)}
-                />
-                {paused ? (
-                  <Animated.View
-                    key="skip"
-                    entering={swap.in}
-                    exiting={swap.out}
-                    className="absolute inset-y-0 right-0 justify-center">
-                    <GroundButton
-                      icon={SkipForwardIcon}
-                      label="Skip"
-                      color={ink}
-                      onPress={act(timer.skip)}
-                    />
-                  </Animated.View>
-                ) : null}
-              </View>
+              ) : null}
+              <MainControl
+                icon={running ? PauseIcon : PlayIcon}
+                label={idle ? 'Start' : paused ? 'Resume' : 'Pause'}
+                disc={disc}
+                glyph={glyph}
+                wide={idle}
+                swap={swap}
+                onPress={act(idle ? timer.start : paused ? timer.resume : timer.pause)}
+              />
+              {paused ? (
+                <Animated.View
+                  key="skip"
+                  entering={swap.in}
+                  exiting={swap.out}
+                  className="absolute inset-y-0 right-0 justify-center">
+                  <GroundButton
+                    icon={SkipForwardIcon}
+                    label="Skip"
+                    color={ink}
+                    onPress={act(timer.skip)}
+                  />
+                </Animated.View>
+              ) : null}
             </View>
           </View>
-        </Animated.View>
-        {split ? (
-          <Animated.View
-            entering={reducedMotion ? fadeIn() : FadeIn.duration(SPLIT_MS)}
-            exiting={reducedMotion ? fadeOut() : FadeOut.duration(SPLIT_MS)}
-            style={{ flex: 1 }}
-            className="overflow-hidden bg-raised">
-            {clip ? (
-              <BrainrotBoundary>
-                <Suspense fallback={<View className="flex-1 bg-raised" />}>
-                  <BrainrotVideo
-                    key={`${ordinal}:${restart}:${clip.id}`}
-                    clip={clip}
-                    playing={timer.status === 'running'}
-                    onFailure={() => rotation.fail(clip.id)}
-                  />
-                </Suspense>
-              </BrainrotBoundary>
-            ) : (
-              <View className="flex-1 items-center justify-center">
-                <Text className="type-sub text-muted">Video unavailable</Text>
-              </View>
-            )}
-          </Animated.View>
-        ) : null}
+        </View>
         <WorkoutSettings open={settingsOpen} onClose={() => setSettingsOpen(false)} />
         <ConfirmSheet
           open={confirmOpen}

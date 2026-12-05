@@ -7,10 +7,9 @@ import { Text } from '@/components/ui/text';
 import { useStore } from '@/lib/store/store';
 import type { Settings } from '@/lib/store/types';
 
-const ROWS: { key: keyof Pick<Settings, 'sound' | 'vibration' | 'genZMode'>; title: string }[] = [
+const ROWS: { key: keyof Pick<Settings, 'sound' | 'vibration'>; title: string }[] = [
   { key: 'sound', title: 'Sound cues' },
   { key: 'vibration', title: 'Vibration' },
-  { key: 'genZMode', title: 'Gen Z mode' },
 ];
 
 /**

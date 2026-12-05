@@ -73,7 +73,7 @@ export function HangCard({
       <View className={large ? 'mt-3 gap-3' : 'mt-3 flex-row gap-3'}>
         <Button
           variant={top ? 'default' : 'outline'}
-          className={large ? undefined : 'w-[132px]'}
+          className={large ? undefined : 'min-w-[132px]'}
           accessibilityHint="Opens the timer counting down"
           onPress={() => {
             mark('start');
@@ -88,13 +88,13 @@ export function HangCard({
             size={20}
             className={cn(top ? 'text-on-action' : 'text-text')}
           />
-          <Text>Start</Text>
+          <Text numberOfLines={1}>Start</Text>
         </Button>
         <Button
           variant="outline"
-          className={large ? undefined : 'w-28'}
+          className={large ? undefined : 'min-w-28'}
           onPress={() => router.push(`/workout/${workout.id}`)}>
-          <Text>Details</Text>
+          <Text numberOfLines={1}>Details</Text>
         </Button>
       </View>
     </Card>

@@ -104,16 +104,18 @@ export const useClimb = create<ClimbState>()(
         resetFilter();
       },
       switchBoard: (index) => {
+        let switched = false;
         set((s) => {
           const next = s.others[index];
           if (!next) return s;
+          switched = true;
           return {
             setup: next.setup,
             others: [...park(s), ...s.others.filter((_, i) => i !== index)],
             lights: withWall(s.lights, next.lights),
           };
         });
-        resetFilter();
+        if (switched) resetFilter();
       },
       removeBoard: () => {
         set((s) => ({
@@ -196,8 +198,8 @@ export const useClimb = create<ClimbState>()(
         saved: s.saved,
         gradeScale: s.gradeScale,
       }),
-      onRehydrateStorage: () => (state) => {
-        state?.finishHydration();
+      onRehydrateStorage: (initialState) => (state) => {
+        (state ?? initialState).finishHydration();
       },
     }
   )

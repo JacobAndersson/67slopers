@@ -86,7 +86,14 @@ export function gripShortName(board: BoardManifest, holdIds: string[] | undefine
 
 /** A grip name without its depth: "Medium edges · 20 mm" → "Medium edges". */
 export function shortGripName(name: string): string {
-  return name.split(' · ')[0];
+  return name
+    .split(' + ')
+    .map((part) => {
+      const side = /\s*\((left|right)\)$/.exec(part)?.[0] ?? '';
+      const base = side ? part.slice(0, -side.length) : part;
+      return `${base.split(' · ')[0]}${side}`;
+    })
+    .join(' + ');
 }
 
 /** One hold's name; `single` keeps it singular even when it belongs to a pair. */

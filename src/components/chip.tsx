@@ -42,7 +42,7 @@ export function Chip({
       accessibilityRole={onPress ? 'button' : undefined}
       accessibilityLabel={accessibilityLabel}
       accessibilityState={selected === undefined ? undefined : { selected }}
-      className="h-12 flex-row items-center gap-1 rounded-full border border-line-strong px-[18px]">
+      className="min-h-12 flex-row items-center gap-1 rounded-full border border-line-strong px-[18px] py-2">
       <Animated.View
         pointerEvents="none"
         className="absolute -inset-px rounded-full bg-action"
@@ -59,7 +59,7 @@ export function Chip({
       {count !== undefined ? (
         <View
           className={cn(
-            'ml-1.5 size-5 items-center justify-center rounded-full',
+            'ml-1.5 min-h-5 min-w-5 items-center justify-center rounded-full px-1.5',
             selected ? 'bg-on-action' : 'bg-action'
           )}>
           <Text className={cn('type-caption text-xs', selected ? 'text-action' : 'text-on-action')}>

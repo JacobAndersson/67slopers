@@ -34,8 +34,8 @@ export function FiltersSheet({ open, onClose, problems, setup, scale, count }: F
   const setFilter = useClimbSession((s) => s.setFilter);
   const bounds = useMemo(() => gradeRange(problems), [problems]);
   const histogram = useMemo(() => gradeHistogram(problems), [problems]);
-  const min = Math.max(filter.gradeMin, bounds[0]);
-  const max = Math.min(filter.gradeMax, bounds[1]);
+  const min = Math.min(bounds[1], Math.max(filter.gradeMin, bounds[0]));
+  const max = Math.max(min, Math.min(filter.gradeMax, bounds[1]));
   const all = getLayout(setup.layout).holdSets.length;
 
   return (

@@ -11,6 +11,7 @@ import { TopBar } from '@/components/top-bar';
 import { Button } from '@/components/ui/button';
 import { Text } from '@/components/ui/text';
 import { gripFor, grips, nearestHold, shortGripName, type Board, type Grip } from '@/lib/boards';
+import { DOT } from '@/lib/copy';
 
 type HoldPickerProps = {
   board: Board;
@@ -28,7 +29,12 @@ type HoldPickerProps = {
  */
 export function HoldPicker({ board, visible, initial, onDone, onClose }: HoldPickerProps) {
   const reduced = useReducedMotion();
-  // The Modal unmounts its children while hidden, so the body's state resets on every open.
+  const [prevVisible, setPrevVisible] = useState(visible);
+  const [instance, setInstance] = useState(0);
+  if (visible !== prevVisible) {
+    setPrevVisible(visible);
+    if (visible) setInstance((n) => n + 1);
+  }
   return (
     <Modal
       visible={visible}
@@ -37,7 +43,13 @@ export function HoldPicker({ board, visible, initial, onDone, onClose }: HoldPic
       statusBarTranslucent
       navigationBarTranslucent
       onRequestClose={onClose}>
-      <HoldPickerBody board={board} initial={initial} onDone={onDone} onClose={onClose} />
+      <HoldPickerBody
+        key={instance}
+        board={board}
+        initial={initial}
+        onDone={onDone}
+        onClose={onClose}
+      />
     </Modal>
   );
 }
@@ -92,10 +104,11 @@ function HoldPickerBody({ board, initial, onDone, onClose }: Omit<HoldPickerProp
         <LargeTitle title={board.name} />
         <Card className="mt-4 p-4">
           <Pressable
+            accessibilityRole="button"
             accessibilityLabel={`${board.name}. Tap a hold to choose it.`}
             onLayout={(e) => setSize(e.nativeEvent.layout)}
             onPress={(e) => {
-              if (!size.width) return;
+              if (!size.width || !size.height) return;
               const hold = nearestHold(
                 board,
                 e.nativeEvent.locationX / size.width,
@@ -104,12 +117,14 @@ function HoldPickerBody({ board, initial, onDone, onClose }: Omit<HoldPickerProp
               );
               if (hold) setSelected(all.find((g) => g.holdIds.includes(hold.id)));
             }}>
-            <HangboardDiagram board={board.id} active={holds} strokeWidth={1.6} />
+            <View pointerEvents="none">
+              <HangboardDiagram board={board.id} active={holds} strokeWidth={1.6} />
+            </View>
           </Pressable>
         </Card>
         <Text className="type-body-b mt-4" accessibilityLiveRegion="polite">
           {selected
-            ? `${chipName(selected)}  ·  ${hands(selected)}`
+            ? `${chipName(selected)}${DOT}${hands(selected)}`
             : 'Tap a hold on the board, or pick one below'}
         </Text>
 

@@ -37,9 +37,10 @@ const GUTTER = 24;
 
 function focalLength(exif: PhotoMeta['exif']): string | null {
   const mm = exif?.FocalLength;
-  const mm35 = exif?.FocalLenIn35mmFilm;
-  if (typeof mm !== 'number') return null;
-  return typeof mm35 === 'number' ? `${mm.toFixed(1)} mm (${mm35} mm)` : `${mm.toFixed(1)} mm`;
+  const raw35 = exif?.FocalLenIn35mmFilm ?? exif?.FocalLengthIn35mmFilm;
+  const mm35 = typeof raw35 === 'number' && Number.isFinite(raw35) && raw35 > 0 ? raw35 : null;
+  if (typeof mm !== 'number' || !Number.isFinite(mm) || mm <= 0) return null;
+  return mm35 !== null ? `${mm.toFixed(1)} mm (${mm35} mm)` : `${mm.toFixed(1)} mm`;
 }
 
 /** One wall: its labels, the reference angle, and every photo taken of it. */
@@ -51,6 +52,7 @@ export default function WallScreen() {
   const [photos, setPhotos] = useState<StoredPhoto[]>([]);
   const [open, setOpen] = useState<{ photo: StoredPhoto; meta: PhotoMeta | null } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmPhotoDelete, setConfirmPhotoDelete] = useState<StoredPhoto | null>(null);
 
   useFocusEffect(
     useCallback(() => {
@@ -71,7 +73,7 @@ export default function WallScreen() {
     );
   }
 
-  const tile = (Math.min(width, 768) - GUTTER * 2 - GAP * (COLUMNS - 1)) / COLUMNS;
+  const tile = Math.floor((Math.min(width, 768) - GUTTER * 2 - GAP * (COLUMNS - 1)) / COLUMNS);
 
   return (
     <Screen
@@ -147,7 +149,7 @@ export default function WallScreen() {
         </View>
       ) : null}
 
-      <Button variant="ghost" onPress={() => setConfirmDelete(true)}>
+      <Button variant="outline" onPress={() => setConfirmDelete(true)}>
         <Icon as={TrashIcon} size={20} />
         <Text>Delete wall</Text>
       </Button>
@@ -190,9 +192,9 @@ export default function WallScreen() {
             <Button
               variant="outline"
               onPress={() => {
-                deletePhoto(id, open.photo.id);
-                setPhotos((list) => list.filter((p) => p.id !== open.photo.id));
+                const target = open.photo;
                 setOpen(null);
+                setConfirmPhotoDelete(target);
               }}>
               <Icon as={TrashIcon} size={20} />
               <Text>Delete photo</Text>
@@ -202,10 +204,33 @@ export default function WallScreen() {
       </Sheet>
 
       <ConfirmSheet
+        open={confirmPhotoDelete !== null}
+        onClose={() => setConfirmPhotoDelete(null)}
+        title="Delete this photo?"
+        body="The photo and its sensor reading will be permanently removed."
+        safe={{ label: 'Keep it', onPress: () => setConfirmPhotoDelete(null) }}
+        destructive={{
+          label: 'Delete photo',
+          onPress: () => {
+            if (!confirmPhotoDelete) return;
+            deletePhoto(id, confirmPhotoDelete.id);
+            setPhotos((list) => list.filter((p) => p.id !== confirmPhotoDelete.id));
+            setConfirmPhotoDelete(null);
+          },
+        }}
+      />
+
+      <ConfirmSheet
         open={confirmDelete}
         onClose={() => setConfirmDelete(false)}
         title={`Delete ${wall.name}?`}
-        body={`Its ${plural(photos.length, 'photo')} go too.`}
+        body={
+          photos.length === 0
+            ? 'This wall has no photos yet.'
+            : photos.length === 1
+              ? 'Its 1 photo goes too.'
+              : `Its ${photos.length} photos go too.`
+        }
         safe={{ label: 'Keep it', onPress: () => setConfirmDelete(false) }}
         destructive={{
           label: 'Delete wall',

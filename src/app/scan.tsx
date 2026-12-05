@@ -5,8 +5,8 @@ import { CameraIcon } from 'phosphor-react-native/src/icons/Camera';
 import { CameraSlashIcon } from 'phosphor-react-native/src/icons/CameraSlash';
 import { WarningCircleIcon } from 'phosphor-react-native/src/icons/WarningCircle';
 import { XIcon } from 'phosphor-react-native/src/icons/X';
-import { useCallback, useRef, useState } from 'react';
-import { Linking, Platform, Pressable, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { AppState, Linking, Platform, Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 
@@ -29,7 +29,7 @@ const CORNER = 44;
 export default function ScanScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const [permission, requestPermission] = useCameraPermissions();
+  const [permission, requestPermission, getPermission] = useCameraPermissions();
   const [focused, setFocused] = useState(true);
   const [notOurs, setNotOurs] = useState(false);
   const opened = useRef(false);
@@ -40,11 +40,20 @@ export default function ScanScreen() {
   useFocusEffect(
     useCallback(() => {
       setFocused(true);
+      setNotOurs(false);
       opened.current = false;
       lastData.current = null;
       return () => setFocused(false);
     }, [])
   );
+
+  // Refresh camera permission when returning from OS Settings.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void getPermission();
+    });
+    return () => sub.remove();
+  }, [getPermission]);
 
   // The scanner reports the same code on every frame; each distinct code is checked once.
   const onScan = (data: string) => {
@@ -111,8 +120,8 @@ export default function ScanScreen() {
             <Viewfinder />
           </View>
           <View
-            className="absolute inset-x-6 min-h-[76px] flex-row items-center gap-4 rounded-3xl px-5 py-3"
-            style={{ bottom: insets.bottom + 150, backgroundColor: 'rgba(20, 26, 46, 0.8)' }}
+            className="absolute inset-x-6 min-h-[76px] flex-row items-center gap-4 rounded-3xl bg-night/80 px-5 py-3"
+            style={{ bottom: insets.bottom + 150 }}
             accessibilityLiveRegion="polite">
             {notOurs ? <Icon as={WarningCircleIcon} size={24} className="text-snow" /> : null}
             <Text

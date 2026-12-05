@@ -51,5 +51,11 @@ test('long rests between top-level hangs stay rests', () => {
 test('widths fill the strip exactly and respect the minimum', () => {
   const widths = shapeWidths(workoutShape(repeaters), 300, 3, 25);
   assert.equal(Math.round(widths.reduce((n, w) => n + w, 0) + 3 * 4), 300);
-  assert.ok(widths.every((w) => w >= 20));
+  assert.ok(widths.every((w) => w >= 25 - 1e-6));
+});
+
+test('many pieces never produce negative widths', () => {
+  const many = Array.from({ length: 120 }, () => ({ kind: 'hang' as const, seconds: 10 }));
+  const widths = shapeWidths(many, 300, 3, 25);
+  assert.ok(widths.every((w) => w >= 0));
 });

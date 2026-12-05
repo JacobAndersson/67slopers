@@ -24,11 +24,11 @@ export type HoldSet = {
   swatch: 'white' | 'black' | 'yellow' | 'red' | 'wood';
 };
 
-/** Ids are the ones the benchmark list uses. */
+/** Ids are the ones the benchmark list uses (0 = Original School Holds, 1 = Set A, 2 = Set B). */
 export const HOLD_SETS: HoldSet[] = [
-  { id: 0, name: 'Hold set A', swatch: 'white' },
-  { id: 1, name: 'Hold set B', swatch: 'black' },
-  { id: 2, name: 'Original School Holds', swatch: 'yellow' },
+  { id: 0, name: 'Original School Holds', swatch: 'yellow' },
+  { id: 1, name: 'Hold set A', swatch: 'white' },
+  { id: 2, name: 'Hold set B', swatch: 'black' },
   { id: 3, name: 'Hold set C', swatch: 'red' },
   { id: 4, name: 'Wooden holds A', swatch: 'wood' },
   { id: 5, name: 'Wooden holds B', swatch: 'wood' },

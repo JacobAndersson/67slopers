@@ -36,9 +36,34 @@ export function workoutShape(timings: WorkoutTimings | Interval[]): ShapePiece[]
  */
 export function shapeWidths(pieces: ShapePiece[], width: number, gap: number, min: number) {
   if (!pieces.length) return [];
-  const usable = width - gap * (pieces.length - 1);
   const total = pieces.reduce((n, p) => n + p.seconds, 0);
-  const raw = pieces.map((p) => Math.max(min, (usable * p.seconds) / total));
-  const k = usable / raw.reduce((n, w) => n + w, 0);
-  return raw.map((w) => w * k);
+  if (total <= 0 || width <= 0) return pieces.map(() => 0);
+  const usable = Math.max(0, width - gap * (pieces.length - 1));
+  if (usable <= 0) return pieces.map(() => 0);
+  if (min * pieces.length >= usable) {
+    return pieces.map((p) => (usable * p.seconds) / total);
+  }
+  const locked = new Array<boolean>(pieces.length).fill(false);
+  const widths = new Array<number>(pieces.length).fill(0);
+  let remaining = usable;
+  let remainingSec = total;
+  for (;;) {
+    let clamped = false;
+    for (let i = 0; i < pieces.length; i++) {
+      if (locked[i]) continue;
+      const w = (remaining * pieces[i].seconds) / remainingSec;
+      if (w < min) {
+        locked[i] = true;
+        widths[i] = min;
+        remaining -= min;
+        remainingSec -= pieces[i].seconds;
+        clamped = true;
+      }
+    }
+    if (!clamped) break;
+  }
+  for (let i = 0; i < pieces.length; i++) {
+    if (!locked[i]) widths[i] = (remaining * pieces[i].seconds) / remainingSec;
+  }
+  return widths;
 }

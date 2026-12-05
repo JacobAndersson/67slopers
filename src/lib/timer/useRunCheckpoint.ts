@@ -24,13 +24,21 @@ export function useRunCheckpoint(
     latest.current = { state, info, onAbandoned };
   });
   const checkedOlder = useRef(false);
+  const olderLoaded = useRef(false);
+  const mounted = useRef(true);
   const finishedRef = useRef(finished);
   useEffect(() => {
     finishedRef.current = finished;
   }, [finished]);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   const save = () => {
-    if (finishedRef.current) return;
+    if (!mounted.current || finishedRef.current) return;
     const run = checkpointFrom(latest.current.state, now(), latest.current.info);
     if (run) void saveActiveRun(run);
   };
@@ -38,12 +46,15 @@ export function useRunCheckpoint(
   const { status, index, phaseStartedAt, pausedTotal } = state;
   useEffect(() => {
     if (status !== 'running' && status !== 'paused') return;
-    if (checkedOlder.current) {
+    if (olderLoaded.current) {
       save();
       return;
     }
+    if (checkedOlder.current) return;
     checkedOlder.current = true;
     void loadActiveRun().then((older) => {
+      olderLoaded.current = true;
+      if (!mounted.current) return;
       if (older && older.startedAt !== latest.current.info.startedAt) {
         latest.current.onAbandoned(older);
       }

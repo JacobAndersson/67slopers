@@ -54,9 +54,9 @@ export function gradeAlt(grade: number | undefined, scale: GradeScale = 'font'):
   return grade === undefined ? '' : gradeLabel(grade, scale === 'v' ? 'font' : 'v');
 }
 
-/** "6A+ to 7A", or one grade when the range is a single step. */
+/** "6A+ to 7A", or one grade when the range is a single step (or the same label on V-scale). */
 export function gradeRangeLabel(min: number, max: number, scale: GradeScale = 'font'): string {
-  return min === max
-    ? gradeLabel(min, scale)
-    : `${gradeLabel(min, scale)} to ${gradeLabel(max, scale)}`;
+  const low = gradeLabel(min, scale);
+  const high = gradeLabel(max, scale);
+  return min === max || low === high ? low : `${low} to ${high}`;
 }

@@ -1,5 +1,6 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { DotsSixVerticalIcon } from 'phosphor-react-native/src/icons/DotsSixVertical';
+import { ListBulletsIcon } from 'phosphor-react-native/src/icons/ListBullets';
 import { MinusCircleIcon } from 'phosphor-react-native/src/icons/MinusCircle';
 import { PlusIcon } from 'phosphor-react-native/src/icons/Plus';
 import { TrashIcon } from 'phosphor-react-native/src/icons/Trash';
@@ -9,6 +10,7 @@ import Sortable from 'react-native-sortables';
 
 import { ConfirmSheet } from '@/components/confirm-sheet';
 import { Field } from '@/components/field';
+import { MissingScreen } from '@/components/missing-screen';
 import { ProblemThumb } from '@/components/moon-board';
 import { Screen, useScreenScroll } from '@/components/screen';
 import { SectionHeader } from '@/components/section-header';
@@ -85,11 +87,18 @@ function Rows({ problems, rows, scale, onChange }: RowsProps) {
 export default function EditCircuitScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
+  const hydrated = useClimb((s) => s.hydrated);
   const board = useBoard();
   const circuit = useClimb((s) => s.circuits.find((c) => c.id === id));
   const updateCircuit = useClimb((s) => s.updateCircuit);
   const deleteCircuit = useClimb((s) => s.deleteCircuit);
   const [confirm, setConfirm] = useState(false);
+  const [name, setName] = useState(circuit?.name ?? '');
+  const [prevCircuitId, setPrevCircuitId] = useState(circuit?.id);
+  if (circuit && circuit.id !== prevCircuitId) {
+    setPrevCircuitId(circuit.id);
+    setName(circuit.name);
+  }
   const problems = useMemo(
     () => (board && circuit ? circuitProblems(circuit, board.find) : []),
     [board, circuit]
@@ -98,22 +107,53 @@ export default function EditCircuitScreen() {
     (problemIds: string[]) => updateCircuit(id, { problemIds }),
     [updateCircuit, id]
   );
+  const commitName = useCallback(() => {
+    if (!circuit) return;
+    const trimmed = name.trim() || 'Circuit';
+    setName(trimmed);
+    if (trimmed !== circuit.name) updateCircuit(circuit.id, { name: trimmed });
+  }, [circuit, name, updateCircuit]);
 
-  if (!board || !circuit) return null;
+  if (!hydrated) return <Screen header={<TopBar title="Edit circuit" />} />;
+  if (!board || !circuit) {
+    return (
+      <MissingScreen
+        icon={ListBulletsIcon}
+        slashed
+        title={'This circuit is\nno longer here.'}
+        body="It was deleted, or the board changed."
+      />
+    );
+  }
 
   return (
     <Screen
-      header={<TopBar title="Edit circuit" />}
+      header={
+        <TopBar
+          title="Edit circuit"
+          onLeft={() => {
+            commitName();
+            if (router.canGoBack()) router.back();
+            else router.dismissTo('/climb');
+          }}
+        />
+      }
       contentClassName="gap-0 pt-4"
       footer={
-        <Button size="lg" onPress={() => router.back()}>
+        <Button
+          size="lg"
+          onPress={() => {
+            commitName();
+            router.back();
+          }}>
           <Text>Done</Text>
         </Button>
       }>
       <Field
         label="Name"
-        value={circuit.name}
-        onChangeText={(name) => updateCircuit(circuit.id, { name })}
+        value={name}
+        onChangeText={setName}
+        onBlur={commitName}
         selectTextOnFocus
         maxLength={40}
       />
@@ -133,7 +173,7 @@ export default function EditCircuitScreen() {
         <Icon as={PlusIcon} size={20} />
         <Text>Add problems</Text>
       </Button>
-      <Button variant="ghost" className="mt-2" onPress={() => setConfirm(true)}>
+      <Button variant="outline" className="mt-3" onPress={() => setConfirm(true)}>
         <Icon as={TrashIcon} size={20} />
         <Text>Delete circuit</Text>
       </Button>

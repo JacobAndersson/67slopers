@@ -26,9 +26,11 @@ export function tapHold(holds: ProblemHolds, hold: string, role: Role): ProblemH
     finish: holds.finish.filter((h) => h !== hold),
   };
   if (current === role) return without;
-  if (holdCount(without) >= MAX_HOLDS) return holds;
   const next = [...without[role], hold];
-  return { ...without, [role]: next.slice(Math.max(0, next.length - LIMIT[role])) };
+  const trimmed = next.slice(Math.max(0, next.length - LIMIT[role]));
+  const result = { ...without, [role]: trimmed };
+  if (holdCount(result) > MAX_HOLDS) return holds;
+  return result;
 }
 
 /** What still stops the draft being a problem, in words; null when it can be saved. */

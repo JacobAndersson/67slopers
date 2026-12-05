@@ -2,6 +2,7 @@ import { View } from 'react-native';
 import Animated, { css, useReducedMotion } from 'react-native-reanimated';
 
 import { Text } from '@/components/ui/text';
+import { plural } from '@/lib/copy';
 import { CSS_EASE_OUT, REDUCED_FADE_MS } from '@/lib/motion';
 import { cn } from '@/lib/utils';
 
@@ -57,7 +58,7 @@ export function WeekBars({
   return (
     <View className={cn('flex-row', className)}>
       {days.map((day, i) => {
-        const height = day.minutes ? 18 + ((HEIGHT - 40) * day.minutes) / most : 10;
+        const height = day.minutes ? 18 + ((HEIGHT - 48) * day.minutes) / most : 10;
         const delay = delayMs + i * STAGGER_MS;
         return (
           <View
@@ -66,15 +67,19 @@ export function WeekBars({
             accessible
             accessibilityLabel={`${day.name}${day.today ? ', today' : ''}: ${
               day.minutes
-                ? `${day.minutes} minutes${day.kind === 'board' ? ' on the board' : ''}`
+                ? `${plural(day.minutes, 'minute')}${day.kind === 'board' ? ' on the board' : ''}`
                 : 'rest'
             }`}>
             <View className="w-full items-center justify-end" style={{ height: HEIGHT }}>
               {day.minutes ? (
-                <Animated.View style={arrive(delay + LABEL_AFTER_MS, false)}>
+                <Animated.View
+                  className="w-full items-center px-0.5"
+                  style={arrive(delay + LABEL_AFTER_MS, false)}>
                   <Text
-                    className="type-caption mb-1.5"
+                    className="type-caption mb-1.5 text-center"
                     numberOfLines={1}
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.75}
                     maxFontSizeMultiplier={1.4}>
                     {day.minutes} min
                   </Text>

@@ -28,8 +28,9 @@ export function CountUp({
   useEffect(() => {
     if (reduced) return;
     let frame = 0;
-    const start = performance.now() + delayMs;
+    let start: number | null = null;
     const tick = (now: number) => {
+      if (start === null) start = now + delayMs;
       const elapsed = now - start;
       if (elapsed >= COUNT_MS) return setCount(null);
       setCount(countUp(target.current, elapsed));
@@ -39,5 +40,5 @@ export function CountUp({
     return () => cancelAnimationFrame(frame);
   }, [reduced, delayMs]);
 
-  return format(count ?? value);
+  return format(reduced ? value : (count ?? value));
 }

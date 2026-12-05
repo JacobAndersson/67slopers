@@ -2,7 +2,7 @@ import { useKeepAwake } from 'expo-keep-awake';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { XIcon } from 'phosphor-react-native/src/icons/X';
 import { useMemo } from 'react';
-import { useWindowDimensions, View } from 'react-native';
+import { ScrollView, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { IconButton } from '@/components/icon-button';
@@ -36,13 +36,11 @@ export default function ShareWorkoutScreen() {
       };
     }
   }, [workout]);
-  const size = Math.min(width - 104, height * 0.46, 420);
+  const size = Math.max(180, Math.min(width - 104, height * 0.46, 420));
 
   return (
-    <View
-      className="flex-1 bg-canvas px-6"
-      style={{ paddingTop: insets.top + 6, paddingBottom: insets.bottom + 16 }}>
-      <View className="flex-row justify-end">
+    <View className="flex-1 bg-canvas" style={{ paddingTop: insets.top + 6 }}>
+      <View className="flex-row justify-end px-6">
         <IconButton
           icon={XIcon}
           label="Close"
@@ -51,7 +49,9 @@ export default function ShareWorkoutScreen() {
       </View>
 
       {workout && 'digits' in code ? (
-        <View className="flex-1 items-center pt-10">
+        <ScrollView
+          contentContainerClassName="flex-grow items-center px-6 pt-10"
+          contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}>
           <Text className="type-large text-center" role="heading" numberOfLines={2}>
             {workout.name}
           </Text>
@@ -67,9 +67,9 @@ export default function ShareWorkoutScreen() {
           <Text className="type-caption mt-4 text-center text-muted">
             The screen stays bright while this is open.
           </Text>
-        </View>
+        </ScrollView>
       ) : (
-        <View className="flex-1 justify-center">
+        <View className="flex-1 justify-center px-6" style={{ paddingBottom: insets.bottom + 16 }}>
           <Text className="type-body text-center text-muted">
             {hydrated ? ('error' in code ? code.error : '') : ''}
           </Text>

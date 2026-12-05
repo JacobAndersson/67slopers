@@ -18,12 +18,28 @@ export type Interval = {
   recover?: boolean;
 };
 
+const containsHang = (steps: Step[]): boolean =>
+  steps.some((s) =>
+    s.kind === 'repeat' ? containsHang(s.steps) : s.kind === 'hang' && s.seconds > 0
+  );
+
 /**
- * A set is one round of a top-level repeat, or a hang that sits outside any repeat. Prep and
- * rest steps at the top level belong to the set they follow.
+ * A set is one round of a top-level repeat that contains at least one hang, or a hang that sits
+ * outside any repeat. Prep and rest steps at the top level belong to the set they follow.
  */
 export function countSets(steps: Step[]): number {
-  return steps.reduce((n, s) => n + (s.kind === 'repeat' ? s.times : s.kind === 'hang' ? 1 : 0), 0);
+  return steps.reduce(
+    (n, s) =>
+      n +
+      (s.kind === 'repeat'
+        ? containsHang(s.steps)
+          ? s.times
+          : 0
+        : s.kind === 'hang' && s.seconds > 0
+          ? 1
+          : 0),
+    0
+  );
 }
 
 type Ctx = { depth: number; repIndex: number; repCount: number };
@@ -50,22 +66,29 @@ export function expandWorkout(timings: WorkoutTimings): Interval[] {
   const currentSet = () => Math.min(setIndex, Math.max(0, setCount - 1));
 
   const walk = (steps: Step[], ctx: Ctx) => {
-    for (const step of steps) {
+    for (let stepIndex = 0; stepIndex < steps.length; stepIndex++) {
+      const step = steps[stepIndex];
       if (step.kind === 'repeat') {
+        const countsAsSet = ctx.depth === 0 && containsHang(step.steps);
         for (let r = 0; r < step.times; r++) {
           if (ctx.depth === 0) {
-            openSet();
+            if (countsAsSet) openSet();
             walk(step.steps, { depth: 1, repIndex: 0, repCount: 1 });
-            setDone = true;
+            if (countsAsSet) setDone = true;
           } else {
             walk(step.steps, { depth: ctx.depth + 1, repIndex: r, repCount: step.times });
           }
         }
         continue;
       }
-      if (ctx.depth === 0 && step.kind === 'hang') openSet();
+      if (ctx.depth === 0 && step.kind === 'hang' && step.seconds > 0) openSet();
       if (step.seconds > 0) {
         const phase: Phase = step.kind === 'rest' && ctx.depth >= 2 ? 'pause' : step.kind;
+        const closesSet =
+          step.kind === 'rest' &&
+          ctx.depth === 1 &&
+          containsHang(steps.slice(0, stepIndex)) &&
+          !containsHang(steps.slice(stepIndex + 1));
         out.push({
           phase,
           seconds: step.seconds,
@@ -75,10 +98,10 @@ export function expandWorkout(timings: WorkoutTimings): Interval[] {
           repCount: ctx.repCount,
           ...(step.label ? { label: step.label } : {}),
           ...(step.holds?.length ? { holds: step.holds } : {}),
-          ...(step.kind === 'rest' && ctx.depth === 1 ? { recover: true } : {}),
+          ...(closesSet ? { recover: true } : {}),
         });
       }
-      if (ctx.depth === 0 && step.kind === 'hang') setDone = true;
+      if (ctx.depth === 0 && step.kind === 'hang' && step.seconds > 0) setDone = true;
     }
   };
 

@@ -7,16 +7,16 @@ Your messages and the assistant’s interview questions, in conversation order. 
 lets start from the begining on brand, design and logo. lets clean slate a new penpot files starting with a brand book for 67slopers.
 
 Some designs i like:
- - notion - i like the light and clean approach here
- - elevenlabs - their brand and brand assets are really nice. There design team and ux team are truly world class
- - anthropic - i think the product design is quite lackluster but their brand is top tier. It very sleek and coherent and makes you think big
- - apple - their first party apps are really tight
- - linear - ux here is world class. their use of animation etc. is really nice. the product feels tight
- - poolside is kinda tight aswell 
 
+- notion - i like the light and clean approach here
+- elevenlabs - their brand and brand assets are really nice. There design team and ux team are truly world class
+- anthropic - i think the product design is quite lackluster but their brand is top tier. It very sleek and coherent and makes you think big
+- apple - their first party apps are really tight
+- linear - ux here is world class. their use of animation etc. is really nice. the product feels tight
+- poolside is kinda tight aswell
 
- some random design inspo i have run into across the web
- https://www.obsidianui.dev/docs/trading-card
+some random design inspo i have run into across the web
+https://www.obsidianui.dev/docs/trading-card
 https://www.footer.design/
 
 icons
@@ -24,16 +24,13 @@ https://nucleoapp.com/
 https://phosphoricons.com/
 https://github.com/LeulAria/Aria-Icons
 
-
 https://beui.dev/
 https://emilkowal.ski/skill
 https://polish.tomiabe.com/#demo
 
-
 https://vibrant.design/
 
 https://www.ascii-magic.com/ascii
-
 
 We should aim for a modern and sleek app and bran so lets throw out all we know. We are building a training app for climbing. targeting hangboarding first and expanding later.
 
@@ -69,18 +66,18 @@ grill me with questions about the brand to build this expansive brand book. do i
 
 3. **How hard should the voice push?** “Keep on grinding” gives me one end of the range. Imagine you’ve just come off the same move six times and you’re sitting under the board. What could a climbing partner say that would make you want another go? What would make you roll your eyes?
 
-4. **What should survive a rename?** If *67* disappeared tomorrow, would you miss the joke, the sound, the sense that another climber made this, or nothing in particular? For the first identity studies, would you like to see **67slopers alongside a new name**, or give 67slopers a proper visual attempt first?
+4. **What should survive a rename?** If _67_ disappeared tomorrow, would you miss the joke, the sound, the sense that another climber made this, or nothing in particular? For the first identity studies, would you like to see **67slopers alongside a new name**, or give 67slopers a proper visual attempt first?
 
 **You**
 
 1. there are ads in the app which sucks. makes it feel really third tier. the color choices are shitty. they are not thoughout. i mean just look at BoulderFIT
 2. im thinking more abstract just a picture of a mountain. if there is a climber im thinkin picture from above them in a lay back in a nice corner crack.
-3.  come on! ALE! things like that people scream to make you push
+3. come on! ALE! things like that people scream to make you push
 4. i feel no deep attachment to the name
 
 **Assistant questions**
 
-can you tell *what phase you’re in* and *how long is left* in one glance?
+can you tell _what phase you’re in_ and _how long is left_ in one glance?
 
 1. **What makes the mountain picture worth putting on your wall?** Are you picturing a pale granite face in flat daylight, a dark ridge cutting through mist, or sunlit rock with rich natural colour? If a particular mountain or photograph is already in your head, that’s a better answer than any of those.
 
@@ -96,7 +93,7 @@ can you tell *what phase you’re in* and *how long is left* in one glance?
 
 **would you hang the photograph even if we took the branding off?**
 
-1. **Which name would you be most curious to see at the bottom of that photograph?** *Elsewhere*, *Fallow*, *Rivet*, or *67slopers*? Which would you cross out first? I’m interested in your gut reaction, especially if you dislike all four.
+1. **Which name would you be most curious to see at the bottom of that photograph?** _Elsewhere_, _Fallow_, _Rivet_, or _67slopers_? Which would you cross out first? I’m interested in your gut reaction, especially if you dislike all four.
 
 2. **What do you want to wear?** Picture a washed black cap with one small piece of white embroidery. Would you reach for a beautifully drawn word, a standalone symbol that other climbers might recognise, or a word and symbol together? Is there a cap, shirt, or piece of gear you already own that gets this right?
 
@@ -108,7 +105,7 @@ can you tell *what phase you’re in* and *how long is left* in one glance?
 
 **Assistant questions**
 
-1. **Which symbol would you put on the black cap, if any?** I’m especially curious whether *Rivet* still feels good once you see a mark beside it, or whether the combination starts to feel like the industrial climbing brands you wanted to get away from.
+1. **Which symbol would you put on the black cap, if any?** I’m especially curious whether _Rivet_ still feels good once you see a mark beside it, or whether the combination starts to feel like the industrial climbing brands you wanted to get away from.
 
 2. **Look at the timer as if you’re about to pull on.** Does that apricot feel like a colour you’d enjoy training with? If the mood is right but the hue is off, name an object whose colour you’d steal. “The blue of my faded sweatshirt” gives me more to work with than “blue.”
 
@@ -142,7 +139,7 @@ feels comfy, still upward trends and somerthing i can see work on a cap or small
 
 **Assistant questions**
 
-**Now that the symbol has a personality, how does *Rivet* feel beside it?** Does the harder sound of the name give the soft mark a pairing you’d wear, or was Rivet simply your favourite of that first batch?
+**Now that the symbol has a personality, how does _Rivet_ feel beside it?** Does the harder sound of the name give the soft mark a pairing you’d wear, or was Rivet simply your favourite of that first batch?
 
 **You**
 
@@ -162,13 +159,13 @@ maybe just logo, rivet and under it something motivational and clean like "climb
 
 **You**
 
-okay need more info to build a complete brand  book?
+okay need more info to build a complete brand book?
 
 **Assistant questions**
 
 1. **What does Rivet promise beyond a better timer?** Imagine it’s three years from now and Rivet covers more of climbing training. What do people still come to it for? My read so far is “make training feel simple enough that you can give the climb your full attention.” How would you put it?
 
-2. **Who should feel at home on day one?** Picture a climber who’s confident on the wall but has never followed a hangboard protocol. Should Rivet explain terms like *repeaters* as they go, or speak the shorthand they’d hear from a training partner who assumes they know the routine? This affects how the brand actually sounds.
+2. **Who should feel at home on day one?** Picture a climber who’s confident on the wall but has never followed a hangboard protocol. Should Rivet explain terms like _repeaters_ as they go, or speak the shorthand they’d hear from a training partner who assumes they know the routine? This affects how the brand actually sounds.
 
 3. **What should Rivet say after a rough session?** Suppose someone stops after three of five sets. You’ve ruled out cheering in the app. Would **“Session saved · 3 of 5 sets”** feel right on its own, or is there room for a little warmth there? A line you’d actually want to read would tell me more about Rivet’s voice than a list of adjectives.
 
@@ -292,7 +289,7 @@ grill me with questions so you have everything you need to make an even better b
 
 1. **Tell me about your own plateau.** Pick one climb, one move, or one stretch of training where you felt stuck. What did you keep trying? Did anything finally help? What do you wish someone had handed you that week?
 
-2. **What do climbing brands or coaches get wrong about people who want to improve?** Finish this in your own words: *“I’m tired of being told ___ when what would actually help is ___.”* This is where Rivet might find something worth saying.
+2. **What do climbing brands or coaches get wrong about people who want to improve?** Finish this in your own words: _“I’m tired of being told ___ when what would actually help is \___.”_ This is where Rivet might find something worth saying.
 
 3. **What should someone get from Rivet on their first visit, today?** A friend sends them a link between sessions. Five minutes later, what have they actually done? And what would make them come back a week later?
 
@@ -314,9 +311,9 @@ grill me with questions so you have everything you need to make an even better b
 
 1. **What does the first Rivet plan actually look like?** Imagine me at my kitchen table on Sunday. I climb twice a week, I’ve been stuck for months, and I open Rivet. What do I have in my hand five minutes later? Give me a rough example of what it says, even if it’s only three lines.
 
-2. **What should the plan do when climbing gets good again?** It’s Wednesday. My plan says strength session. A friend texts that conditions are perfect on a climb we love. What would you want Rivet to say or do? This tells me what *process* means to you more precisely than any mission statement.
+2. **What should the plan do when climbing gets good again?** It’s Wednesday. My plan says strength session. A friend texts that conditions are perfect on a climb we love. What would you want Rivet to say or do? This tells me what _process_ means to you more precisely than any mission statement.
 
-3. **What counts as getting unstuck?** Would you publish a lead story about someone who still climbs the same grade, rests more, loves climbing again, and *feels* stronger? What would you need to hear in that interview to say, “Yes, that’s a Rivet story”?
+3. **What counts as getting unstuck?** Would you publish a lead story about someone who still climbs the same grade, rests more, loves climbing again, and _feels_ stronger? What would you need to hear in that interview to say, “Yes, that’s a Rivet story”?
 
 4. **Who turns the interviews into a plan?** Imagine ten climbers give ten honest, conflicting answers. Do you want Rivet to show the patterns and let me choose an experiment, or take responsibility for recommending what I should try first? If it recommends something, whose judgment would you trust to make that call? This is the biggest unresolved question for the brand.
 
@@ -328,7 +325,7 @@ grill me with questions so you have everything you need to make an even better b
 
 **Assistant questions**
 
-1. **What does “Build a workout” deliver?** Say I choose “finger strength,” tell Rivet I have a hangboard and 25 minutes, and tap the button. Am I looking at **one session I can edit and start now**, or **a week of training with that session placed in it**? You’ve used both *plan* and *workout*. This choice changes the promise on the homepage.
+1. **What does “Build a workout” deliver?** Say I choose “finger strength,” tell Rivet I have a hangboard and 25 minutes, and tap the button. Am I looking at **one session I can edit and start now**, or **a week of training with that session placed in it**? You’ve used both _plan_ and _workout_. This choice changes the promise on the homepage.
 
 2. **What would you be happy to answer with chalk already on your hands?** Of **what you want to work on, what equipment you have, how much time you have, and how experienced you are**, which two questions earn their place first? Is there one you’d hate being asked before you can even see a workout?
 
@@ -346,7 +343,7 @@ One choice would sharpen the first-use experience: **you’ve downloaded Rivet a
 
 where di you save this?
 
-*You cleared the goal.*
+_You cleared the goal._
 
 **Your goal**
 
@@ -386,7 +383,7 @@ okay lets build the loading animation of the rivet logo. it very animatable sinc
 
 i like it
 
-*You cleared the goal.*
+_You cleared the goal._
 
 **Your goal**
 

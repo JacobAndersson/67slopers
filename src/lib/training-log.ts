@@ -11,6 +11,7 @@ export type LogItem =
 
 function hangMinutes(session: Session): number {
   const ms = Date.parse(session.completedAt) - Date.parse(session.startedAt);
+  if (!Number.isFinite(ms)) return 1;
   return Math.max(1, Math.round(ms / 60000));
 }
 

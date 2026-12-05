@@ -257,3 +257,23 @@ test('codes from a newer vocabulary ask for an update', () => {
 test('invalid workouts cannot be encoded', () => {
   assert.throws(() => encodeWorkout({ steps: [{ kind: 'rest', seconds: 10 }] }), /hang/);
 });
+
+test('presets with unnormalized label whitespace still encode to decodable codes', () => {
+  const withSpaces = {
+    name: 'Max hangs',
+    steps: [
+      { kind: 'prep' as const, seconds: 10 },
+      {
+        kind: 'repeat' as const,
+        times: 5,
+        steps: [
+          { kind: 'hang' as const, seconds: 10, label: '   ' },
+          { kind: 'rest' as const, seconds: 180 },
+        ],
+      },
+    ],
+  };
+  const code = encodeWorkout(withSpaces);
+  const decoded = decodeWorkout(code);
+  assert.equal(decoded.ok, true);
+});

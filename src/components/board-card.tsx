@@ -16,9 +16,10 @@ import { DOT, LABEL_DOT, plural, shortDay } from '@/lib/copy';
 import { boardKey, getLayout } from '@/lib/moonboard/boards';
 import { gradeLabel } from '@/lib/moonboard/grades';
 import { light, useLights } from '@/lib/moonboard/lights';
-import { lastProblemId, statusByProblem } from '@/lib/moonboard/logbook';
+import { statusByProblem } from '@/lib/moonboard/logbook';
 import { displayName } from '@/lib/moonboard/names';
 import { findProblem } from '@/lib/moonboard/problems';
+import type { CustomProblem, LogEntry, MoonSetup } from '@/lib/moonboard/types';
 import { useClimb } from '@/lib/store/climb';
 import { cn } from '@/lib/utils';
 
@@ -30,6 +31,23 @@ export function boardName(
   return `${getLayout(setup.layout).name}${dot}${setup.angle}°`;
 }
 
+function lastLoggedProblem(setup: MoonSetup | undefined, custom: CustomProblem[], log: LogEntry[]) {
+  if (!setup) return null;
+  const board = boardKey(setup);
+  const seen = new Set<string>();
+  for (const entry of log) {
+    if (entry.board !== board || seen.has(entry.problemId)) continue;
+    seen.add(entry.problemId);
+    const problem = findProblem(board, custom, entry.problemId);
+    if (!problem) continue;
+    const status = statusByProblem(log.filter((item) => item.problemId === problem.id)).get(
+      problem.id
+    );
+    return { problem, rows: getLayout(setup.layout).rows, status };
+  }
+  return null;
+}
+
 /**
  * Home's way back to the wall (design: home-home, card "on the board"): the problem last worked
  * on, one tap from lit. Before a board is set up it asks once ("Got a MoonBoard?") and can be
@@ -37,6 +55,7 @@ export function boardName(
  */
 export function BoardCard({ top }: { top: boolean }) {
   const router = useRouter();
+  const hydrated = useClimb((s) => s.hydrated);
   const setup = useClimb((s) => s.setup);
   const custom = useClimb((s) => s.custom);
   const log = useClimb((s) => s.log);
@@ -44,16 +63,9 @@ export function BoardCard({ top }: { top: boolean }) {
   const connected = useLights((s) => s.status === 'connected');
   const large = useLargeText();
   // Home is on the launch path: look up the one problem, never the whole board.
-  const last = useMemo(() => {
-    if (!setup) return null;
-    const board = boardKey(setup);
-    const id = lastProblemId(log, board);
-    const problem = id ? findProblem(board, custom, id) : undefined;
-    if (!problem) return null;
-    const status = statusByProblem(log.filter((entry) => entry.problemId === id)).get(problem.id);
-    return { problem, rows: getLayout(setup.layout).rows, status };
-  }, [setup, custom, log]);
+  const last = useMemo(() => lastLoggedProblem(setup, custom, log), [setup, custom, log]);
 
+  if (!hydrated) return null;
   if (!setup) {
     return (
       <ScalePressable
@@ -101,7 +113,7 @@ export function BoardCard({ top }: { top: boolean }) {
       <View className="mt-3 flex-row items-end justify-between">
         <Button
           variant={top ? 'default' : 'outline'}
-          className={large ? 'flex-1 px-4' : 'w-[156px] px-0'}
+          className={large ? 'flex-1 px-4' : 'min-w-[156px] px-4'}
           accessibilityHint={connected ? 'Lights the problem on the wall' : 'Opens the problem'}
           onPress={() => {
             if (connected) light(problem, problem.id);

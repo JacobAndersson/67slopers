@@ -17,6 +17,7 @@ import Animated, {
   runOnJS,
   scrollTo,
   useAnimatedReaction,
+  useAnimatedRef,
   useAnimatedStyle,
   useDerivedValue,
   useFrameCallback,
@@ -28,7 +29,7 @@ import Animated, {
   type SharedValue,
 } from 'react-native-reanimated';
 
-import { EASE_OUT, LIFT, SPRING_SETTLE } from '@/lib/motion';
+import { LIFT, REDUCED_FADE, SPRING_SETTLE } from '@/lib/motion';
 
 /** How long a row is held before it lifts. A tap, or a scroll, is over well before. */
 const HOLD_MS = 220;
@@ -36,20 +37,18 @@ const HOLD_MS = 220;
 const SETTLE = { ...SPRING_SETTLE, reduceMotion: ReduceMotion.System };
 /** Long enough for a dropped row and its neighbours to settle before rows return to flow. */
 const SETTLE_MS = 700;
-/** The drop slot fades in this fast. */
-const LIFT_MS = 160;
 /** Near the top or bottom of the screen the list scrolls under the finger. */
 const SCROLL_EDGE = 96;
 const SCROLL_SPEED = 16;
+
+const NOOP_FRAME_CALLBACK = { setActive: () => {}, isActive: false, callbackId: -1 };
 
 /**
  * Reanimated's frame callbacks throw in a browser, which collapsed the whole list there. The
  * browser scrolls a held row's page itself, so on web edge-scrolling is simply off.
  */
 const useEdgeScroll: typeof useFrameCallback =
-  Platform.OS === 'web'
-    ? () => ({ setActive: () => {}, isActive: false, callbackId: -1 })
-    : useFrameCallback;
+  Platform.OS === 'web' ? () => NOOP_FRAME_CALLBACK : useFrameCallback;
 
 /** In a browser, a held mouse would select the text it is dragged across. */
 function holdSelection(held: boolean) {
@@ -143,11 +142,15 @@ export function DragList({
   const translation = useSharedValue(0);
   const startScroll = useSharedValue(0);
   const touchY = useSharedValue(0);
-  const fallbackRef = useRef(null) as unknown as AnimatedRef<Animated.ScrollView>;
+  const fallbackRef = useAnimatedRef<Animated.ScrollView>();
   const scroll = useScrollOffset(scrollRef ?? fallbackRef);
 
   const [drag, setDrag] = useState<{ key: string; slot: number } | null>(null);
   const [ready, setReady] = useState(false);
+  const readyShared = useSharedValue(false);
+  useEffect(() => {
+    readyShared.set(ready);
+  }, [ready, readyShared]);
   // Rows sit in normal flow at rest, so screen readers meet them in order; from a lift until the
   // drop has settled they are placed absolutely by the UI thread. Both put every row in the
   // same place, so the switch does not show.
@@ -317,7 +320,8 @@ export function DragList({
       speed = 1 - Math.max(0, box.pageY + box.height - y) / SCROLL_EDGE;
     }
     if (speed === 0) return;
-    const step = speed * SCROLL_SPEED * ((frame.timeSincePreviousFrame ?? 16) / 16);
+    const dt = Math.min(50, frame.timeSincePreviousFrame ?? 16);
+    const step = speed * SCROLL_SPEED * (dt / 16);
     scrollTo(scrollRef, 0, Math.max(0, scroll.get() + step), false);
   }, false);
 
@@ -354,6 +358,12 @@ export function DragList({
   );
 
   const gestures = useRef(new Map<string, GestureType>());
+  useEffect(() => {
+    const alive = new Set(keys);
+    for (const k of gestures.current.keys()) {
+      if (!alive.has(k)) gestures.current.delete(k);
+    }
+  }, [keys]);
   const gestureFor = useCallback(
     (key: string) => {
       const existing = gestures.current.get(key);
@@ -377,7 +387,7 @@ export function DragList({
         .maxPointers(1)
         .shouldCancelWhenOutside(false)
         .onStart((event) => {
-          if (active.get()) return;
+          if (active.get() || !readyShared.get()) return;
           const ids = order.get();
           const start = ids.indexOf(key);
           const size = sizes.get()[key] ?? 0;
@@ -406,6 +416,7 @@ export function DragList({
       onLift,
       onRelease,
       order,
+      readyShared,
       scroll,
       sizes,
       slot,
@@ -447,7 +458,7 @@ export function DragList({
       }
       if (previous === null || previous === undefined) {
         gapY.set(top);
-        gapShown.set(withTiming(1, { duration: LIFT_MS, easing: EASE_OUT }));
+        gapShown.set(withTiming(1, REDUCED_FADE));
       } else gapY.set(withSpring(top, SETTLE));
     }
   );
@@ -522,7 +533,8 @@ function Row({ rowKey, children }: { rowKey: string; children: ReactNode }) {
     }
   );
   // At rest every value is set back explicitly: a style Reanimated has written stays on the
-  // native view, and a stale one took rows out of Android's accessibility tree.
+  // native view, and a stale one took rows out of Android's accessibility tree. Keep `position`
+  // in React's style (not useAnimatedStyle) so Fabric Yoga layout never stalls on Android.
   const style = useAnimatedStyle(() =>
     absolute.get()
       ? {
@@ -584,7 +596,7 @@ function Handle({
     boxShadow:
       solo.get() && raise.get() > 0
         ? `0px 14px 30px rgba(11, 15, 28, ${0.22 * raise.get()})`
-        : undefined,
+        : 'none',
   }));
   return (
     <GestureDetector gesture={gesture}>

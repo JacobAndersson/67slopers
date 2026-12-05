@@ -1,14 +1,16 @@
 import { dayKey, isSameDay, startOfWeek } from '../dates';
 import type { Session, Workout } from './types';
 
+const compareIsoDesc = (a: string, b: string) => (a < b ? 1 : a > b ? -1 : 0);
+
 export function latestSession(sessions: Session[]): Session | undefined {
-  return [...sessions].sort((a, b) => b.completedAt.localeCompare(a.completedAt))[0];
+  return [...sessions].sort((a, b) => compareIsoDesc(a.completedAt, b.completedAt))[0];
 }
 
 export function sessionsOnDay(sessions: Session[], day: Date): Session[] {
   return sessions
     .filter((s) => isSameDay(new Date(s.completedAt), day))
-    .sort((a, b) => b.completedAt.localeCompare(a.completedAt));
+    .sort((a, b) => compareIsoDesc(a.completedAt, b.completedAt));
 }
 
 export function lastSessionForWorkout(sessions: Session[], workoutId: string): Session | undefined {
@@ -66,5 +68,5 @@ export function sortWorkoutsByLastUsed(workouts: Workout[], sessions: Session[])
     const used = lastUsed.get(w.id);
     return used && used > w.createdAt ? used : w.createdAt;
   };
-  return [...workouts].sort((a, b) => rank(b).localeCompare(rank(a)));
+  return [...workouts].sort((a, b) => compareIsoDesc(rank(a), rank(b)));
 }

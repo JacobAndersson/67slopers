@@ -19,6 +19,8 @@ export function StatPills({
       {items.map(({ value, label }) => (
         <View
           key={label}
+          accessible
+          accessibilityLabel={`${label}: ${value}`}
           className={cn(
             'flex-1 items-center justify-center gap-1 border border-line bg-surface px-1 py-3',
             compact ? 'min-h-[76px] rounded-[18px]' : 'min-h-[84px] rounded-card'

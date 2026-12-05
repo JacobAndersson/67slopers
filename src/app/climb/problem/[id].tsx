@@ -9,6 +9,7 @@ import { DotsThreeVerticalIcon } from 'phosphor-react-native/src/icons/DotsThree
 import { HeartIcon } from 'phosphor-react-native/src/icons/Heart';
 import { LightbulbFilamentIcon } from 'phosphor-react-native/src/icons/LightbulbFilament';
 import { ListPlusIcon } from 'phosphor-react-native/src/icons/ListPlus';
+import { MountainsIcon } from 'phosphor-react-native/src/icons/Mountains';
 import { PencilSimpleIcon } from 'phosphor-react-native/src/icons/PencilSimple';
 import { QrCodeIcon } from 'phosphor-react-native/src/icons/QrCode';
 import { SealCheckIcon } from 'phosphor-react-native/src/icons/SealCheck';
@@ -32,6 +33,7 @@ import { CircuitSheet } from '@/components/circuit-sheet';
 import { ConfirmSheet } from '@/components/confirm-sheet';
 import { IconButton } from '@/components/icon-button';
 import { LogSendSheet } from '@/components/log-send-sheet';
+import { MissingScreen } from '@/components/missing-screen';
 import { HoldLegend, MoonBoard, boardWidthFor } from '@/components/moon-board';
 import { ProjectRing, formatSends } from '@/components/problem-row';
 import { Screen } from '@/components/screen';
@@ -47,6 +49,7 @@ import { useBoard } from '@/hooks/use-board';
 import { DOT, shortDay } from '@/lib/copy';
 import { filterProblems } from '@/lib/moonboard/filter';
 import { gradeLabel } from '@/lib/moonboard/grades';
+import { describeHold } from '@/lib/moonboard/hold-map';
 import { light, lightsOff, useLights } from '@/lib/moonboard/lights';
 import { entriesFor, entryLabel, makeEntry, statusLabel } from '@/lib/moonboard/logbook';
 import { displayName } from '@/lib/moonboard/names';
@@ -75,6 +78,7 @@ export default function ProblemScreen() {
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const big = useLargeText();
+  const hydrated = useClimb((s) => s.hydrated);
   const board = useBoard();
   const filter = useClimbSession((s) => s.filter);
   const log = useClimb((s) => s.log);
@@ -98,6 +102,12 @@ export default function ProblemScreen() {
   const [confirm, setConfirm] = useState<
     { kind: 'problem' } | { kind: 'entry'; id: string } | null
   >(null);
+  const [inspected, setInspected] = useState<string | null>(null);
+  const [prevId, setPrevId] = useState(id);
+  if (id !== prevId) {
+    setPrevId(id);
+    setInspected(null);
+  }
   const reducedMotion = useReducedMotion();
   const dragX = useSharedValue(0);
   useLayoutEffect(() => {
@@ -131,12 +141,15 @@ export default function ProblemScreen() {
     };
   }, [lit]);
 
+  if (!hydrated) return <Screen header={<TopBar />} />;
   if (!board || !problem) {
     return (
-      <Screen header={<TopBar />}>
-        <Text className="type-hero">This problem is{'\n'}no longer here.</Text>
-        <Text className="type-body text-muted">It was deleted, or the board changed.</Text>
-      </Screen>
+      <MissingScreen
+        icon={MountainsIcon}
+        slashed
+        title={'This problem is\nno longer here.'}
+        body="It was deleted, or the board changed."
+      />
     );
   }
 
@@ -159,7 +172,7 @@ export default function ProblemScreen() {
   // A vertical movement still belongs to Screen's scroll view.
   // While lit the wall stays put: Sent it and the tries belong to this problem.
   const swipe = Gesture.Pan()
-    .enabled(!lit)
+    .enabled(!lit && !reconnecting)
     .activeOffsetX([-12, 12])
     .failOffsetY([-16, 16])
     .onChange((event) => {
@@ -319,8 +332,19 @@ export default function ProblemScreen() {
                       <MoonBoard
                         width={boardWidth}
                         rows={board.rows}
+                        layout={board.setup.layout}
+                        holdSets={board.setup.holdSets}
                         holds={item}
                         lit={item.id === problem.id && lit}
+                        inspectedCoord={item.id === problem.id ? inspected : null}
+                        onHoldInspect={
+                          item.id === problem.id
+                            ? (hold) =>
+                                setInspected((cur) =>
+                                  hold && cur !== hold.coord ? hold.coord : null
+                                )
+                            : undefined
+                        }
                       />
                     ) : null}
                   </View>
@@ -351,6 +375,11 @@ export default function ProblemScreen() {
               />
             )}
           </View>
+          {inspected ? (
+            <Text className="type-caption mt-1 text-center text-muted">
+              {`${inspected}${DOT}${describeHold(board.setup.layout, inspected) ?? 'Empty'}`}
+            </Text>
+          ) : null}
         </View>
 
         {problem.sends !== undefined ? (
@@ -374,7 +403,7 @@ export default function ProblemScreen() {
                   {entry.sent ? (
                     <Icon as={CheckCircleIcon} size={20} weight="fill" />
                   ) : (
-                    <View className="m-0.5 size-4 rounded-full border-[1.5px] border-text" />
+                    <ProjectRing />
                   )}
                   <View className="h-full flex-1 flex-row items-center gap-2 border-b border-line">
                     <Text className="type-sub flex-1" numberOfLines={1}>
@@ -476,6 +505,7 @@ export default function ProblemScreen() {
           onPress: () => {
             if (confirm?.kind === 'entry') deleteEntry(confirm.id);
             if (confirm?.kind === 'problem') {
+              if (useLights.getState().lit === problem.id) void lightsOff();
               deleteCustom(problem.id);
               router.back();
             }

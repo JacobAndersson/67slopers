@@ -1,4 +1,4 @@
-import { DOT } from './copy';
+import { DOT, plural } from './copy';
 import { formatClock } from './dates';
 import type { RepeatStep, Step, TimedStep, WorkoutTimings } from './store/types';
 
@@ -39,25 +39,31 @@ export function protocolLine(timings: WorkoutTimings): string {
     const lengths = hangs.map((h) => h.seconds);
     const low = Math.min(...lengths);
     const high = Math.max(...lengths);
-    return `${hangs.length} ${hangs.length === 1 ? 'hang' : 'hangs'}${DOT}${
-      low === high ? seconds(low) : `${low}–${high} s`
-    }`;
+    const span =
+      low === high
+        ? seconds(low)
+        : high < 60
+          ? `${low}–${high} s`
+          : `${seconds(low)}–${seconds(high)}`;
+    return `${plural(hangs.length, 'hang')}${DOT}${span}`;
   }
   const [first] = sets;
   const nested = reps(first);
   if (sets.length > 1) {
     const grips = `${sets.length} grips`;
-    if (nested)
-      return `${grips}${DOT}${first.times} sets each, ${nested.hang} s on, ${nested.rest} s off`;
+    if (nested) {
+      const offs = nested.rest !== undefined ? `, ${seconds(nested.rest)} off` : '';
+      return `${grips}${DOT}${plural(first.times, 'set')} each, ${seconds(nested.hang)} on${offs}`;
+    }
     const hang = timed(first.steps, 'hang')[0];
     return hang ? `${grips}${DOT}${first.times} × ${seconds(hang.seconds)} each` : grips;
   }
   if (nested) {
-    const offs = nested.rest !== undefined ? `, ${nested.rest} s off` : '';
-    return `${first.times} sets${DOT}${nested.times} × ${nested.hang} s on${offs}`;
+    const offs = nested.rest !== undefined ? `, ${seconds(nested.rest)} off` : '';
+    return `${plural(first.times, 'set')}${DOT}${nested.times} × ${seconds(nested.hang)} on${offs}`;
   }
   const hangs = timed(first.steps, 'hang');
-  if (!hangs.length) return `${first.times} rounds`;
+  if (!hangs.length) return plural(first.times, 'round');
   const each =
     hangs.length > 1 && hangs.every((h) => /arm/i.test(h.label ?? '')) ? ' each arm' : '';
   const shown = each ? `${seconds(hangs[0].seconds)}${each}` : seconds(hangs[0].seconds);
@@ -75,8 +81,8 @@ export function overviewLine(timings: WorkoutTimings): string {
   if (!nested) return protocolLine(timings);
   const rest = recover(sets[0]);
   return [
-    `${sets[0].times} sets`,
-    `${nested.hang} s on${nested.rest !== undefined ? `, ${nested.rest} s off` : ''}`,
+    plural(sets[0].times, 'set'),
+    `${seconds(nested.hang)} on${nested.rest !== undefined ? `, ${seconds(nested.rest)} off` : ''}`,
     ...(rest !== undefined ? [`recover ${seconds(rest)}`] : []),
   ].join(DOT);
 }

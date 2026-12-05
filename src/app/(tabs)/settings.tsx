@@ -1,11 +1,10 @@
 import Constants from 'expo-constants';
 import { useRouter } from 'expo-router';
-import { GameControllerIcon } from 'phosphor-react-native/src/icons/GameController';
 import { CameraIcon } from 'phosphor-react-native/src/icons/Camera';
 import { LightbulbFilamentIcon } from 'phosphor-react-native/src/icons/LightbulbFilament';
 import { SpeakerHighIcon } from 'phosphor-react-native/src/icons/SpeakerHigh';
 import { VibrateIcon } from 'phosphor-react-native/src/icons/Vibrate';
-import { View } from 'react-native';
+import { Platform, View } from 'react-native';
 
 import { useLargeText } from '@/hooks/use-large-text';
 import { PitchMark } from '@/components/rivet-mark';
@@ -50,7 +49,7 @@ export default function SettingsScreen() {
         <SettingRow
           icon={HangboardIcon}
           title="Hangboard"
-          value={preferredBoard ? getBoard(preferredBoard)?.name : 'None'}
+          value={(preferredBoard && getBoard(preferredBoard)?.name) || 'None'}
           onPress={() => router.push('/board-setup')}
         />
         <SettingRow
@@ -63,6 +62,7 @@ export default function SettingsScreen() {
           <SettingRow
             icon={LightbulbFilamentIcon}
             title="Board lights"
+            live={connected}
             value={connected ? 'Connected' : (lightsName ?? 'Not connected')}
             onPress={() => router.push(connected ? '/climb/lights' : '/climb/connect')}
           />
@@ -74,6 +74,7 @@ export default function SettingsScreen() {
           <Text className={large ? 'type-body-b' : 'type-body-b w-[72px]'}>Theme</Text>
           <Segmented
             className={large ? undefined : 'flex-1'}
+            accessibilityLabel="Theme"
             options={[
               { value: 'system', label: 'Auto' },
               { value: 'light', label: 'Light' },
@@ -98,13 +99,6 @@ export default function SettingsScreen() {
           checked={settings.vibration}
           onCheckedChange={(vibration) => setSettings({ vibration })}
         />
-        <SettingRow
-          icon={GameControllerIcon}
-          title="Gen Z mode"
-          description="Gameplay under the timer"
-          checked={settings.genZMode}
-          onCheckedChange={(genZMode) => setSettings({ genZMode })}
-        />
       </SettingGroup>
 
       <SettingGroup title="Climbing">
@@ -112,6 +106,7 @@ export default function SettingsScreen() {
           <Text className={large ? 'type-body-b' : 'type-body-b w-[72px]'}>Grades</Text>
           <Segmented
             className={large ? undefined : 'flex-1'}
+            accessibilityLabel="Grades"
             options={[
               { value: 'font', label: 'Font' },
               { value: 'v', label: 'V-scale' },
@@ -122,14 +117,16 @@ export default function SettingsScreen() {
         </View>
       </SettingGroup>
 
-      <SettingGroup title="Help build Rivet">
-        <SettingRow
-          icon={CameraIcon}
-          title="Wall photos"
-          description="Photos of walls with their angle"
-          onPress={() => router.push('/walls')}
-        />
-      </SettingGroup>
+      {Platform.OS === 'web' ? null : (
+        <SettingGroup title="Help build Rivet">
+          <SettingRow
+            icon={CameraIcon}
+            title="Wall photos"
+            description="Photos of walls with their angle"
+            onPress={() => router.push('/walls')}
+          />
+        </SettingGroup>
+      )}
 
       <View className="mt-3 items-center">
         <Text className="type-caption text-center text-muted">

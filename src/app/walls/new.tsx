@@ -1,8 +1,10 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { MountainsIcon } from 'phosphor-react-native/src/icons/Mountains';
 import { useState } from 'react';
 import { View } from 'react-native';
 
 import { Field } from '@/components/field';
+import { MissingScreen } from '@/components/missing-screen';
 import { Screen } from '@/components/screen';
 import { Label, LargeTitle } from '@/components/section-header';
 import { Segmented } from '@/components/segmented';
@@ -38,6 +40,18 @@ export default function NewWallScreen() {
   const [notes, setNotes] = useState(initial?.notes ?? '');
   const [error, setError] = useState<string | null>(null);
 
+  if (id && !initial) {
+    return (
+      <MissingScreen
+        icon={MountainsIcon}
+        title="This wall is gone."
+        body="It was deleted, with its photos."
+        action="Back to wall photos"
+        onAction={() => (router.canGoBack() ? router.back() : router.replace('/walls'))}
+      />
+    );
+  }
+
   const onSave = () => {
     const trimmed = name.trim();
     if (!trimmed) {
@@ -49,7 +63,10 @@ export default function NewWallScreen() {
       createdAt: initial?.createdAt ?? new Date().toISOString(),
       name: trimmed,
       kind,
-      board: kind === 'moonboard' && setup ? { layout: setup.layout, angle: setup.angle } : null,
+      board:
+        kind === 'moonboard'
+          ? (initial?.board ?? (setup ? { layout: setup.layout, angle: setup.angle } : null))
+          : null,
       statedAngle: angleKnown ? angle : null,
       measured: initial?.measured ?? null,
       notes: notes.trim(),

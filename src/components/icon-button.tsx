@@ -29,6 +29,7 @@ export function IconButton({
   label,
   className,
   iconClassName,
+  style,
   ...props
 }: IconButtonProps) {
   return (
@@ -43,8 +44,8 @@ export function IconButton({
         props.disabled && 'opacity-40',
         className
       )}
-      style={{ width: size, height: size }}
-      {...props}>
+      {...props}
+      style={[{ width: size, height: size }, style as never]}>
       <Icon
         as={icon}
         size={iconSize}

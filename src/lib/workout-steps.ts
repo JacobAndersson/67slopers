@@ -4,6 +4,8 @@ import type { RepeatStep, Step, StepKind, TimedStep, WorkoutTimings } from './st
 /** Editor bounds. Steppers clamp to these and `validate` rejects anything outside them. */
 export const LIMITS = {
   maxSteps: 50,
+  /** Maximum items in any single step list (matches codec `M.stepCount` range 0..127). */
+  maxListLength: 127,
   /** A repeat may contain a repeat, but no deeper. */
   maxDepth: 2,
   times: { min: 1, max: 99 },
@@ -41,7 +43,9 @@ export function cloneSteps(steps: Step[]): Step[] {
 
 export function withIds(steps: Step[]): EditableStep[] {
   return steps.map((s) =>
-    s.kind === 'repeat' ? { ...s, id: newId(), steps: withIds(s.steps) } : { ...s, id: newId() }
+    s.kind === 'repeat'
+      ? { ...s, id: newId(), steps: withIds(s.steps) }
+      : { ...s, ...(s.holds ? { holds: [...s.holds] } : {}), id: newId() }
   );
 }
 
@@ -198,8 +202,16 @@ export function validate(steps: Step[]): string[] {
     errors.push(`A workout can have at most ${LIMITS.maxSteps} steps.`);
   }
   if (maxDepth(steps) > LIMITS.maxDepth) errors.push('Repeats can only be nested one level deep.');
+  if (!listsInRange(steps)) {
+    errors.push(`A workout can have at most ${LIMITS.maxListLength} items in a list.`);
+  }
   if (!stepsInRange(steps)) errors.push('Some step values are out of range.');
   return errors;
+}
+
+function listsInRange(steps: Step[]): boolean {
+  if (steps.length > LIMITS.maxListLength) return false;
+  return steps.every((s) => (s.kind === 'repeat' ? listsInRange(s.steps) : true));
 }
 
 function stepsInRange(steps: Step[]): boolean {

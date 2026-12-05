@@ -2,7 +2,11 @@ import { UART_SERVICE, UART_WRITE } from './protocol';
 import type { LightsTransport } from './transport';
 
 // The slice of Web Bluetooth this file uses; the DOM typings do not ship it.
-type WebCharacteristic = { writeValueWithoutResponse: (data: Uint8Array) => Promise<void> };
+type WebCharacteristic = {
+  properties?: { writeWithoutResponse?: boolean; write?: boolean };
+  writeValueWithoutResponse?: (data: Uint8Array) => Promise<void>;
+  writeValueWithResponse?: (data: Uint8Array) => Promise<void>;
+};
 type WebDevice = {
   id: string;
   name?: string;
@@ -47,19 +51,32 @@ export const transport: LightsTransport = {
     }
     let stopped = false;
     (async () => {
-      if (api.getAvailability && !(await api.getAvailability())) return onProblem('off');
+      if (api.getAvailability && !(await api.getAvailability())) {
+        if (!stopped) onProblem('off');
+        return;
+      }
+      if (stopped) return;
       try {
         const found = await api.requestDevice({
-          // Name prefixes are case-sensitive here; kits use either spelling.
-          filters: [{ namePrefix: 'MoonBoard' }, { namePrefix: 'Moonboard' }],
+          // Match both standard "MoonBoard..." names and renamed/V3+ boxes advertising Nordic UART.
+          filters: [
+            { namePrefix: 'MoonBoard' },
+            { namePrefix: 'Moonboard' },
+            { services: [UART_SERVICE] },
+          ],
           optionalServices: [UART_SERVICE],
         });
         picked.set(found.id, found);
-        if (!stopped) onDevice({ id: found.id, name: found.name ?? 'MoonBoard' });
+        if (!stopped) {
+          onDevice({ id: found.id, name: found.name ?? 'MoonBoard', matchedByName: true });
+        }
       } catch (error) {
         // Closing the chooser is not a fault; a blocked permission is.
         const name = (error as { name?: string }).name;
-        if (!stopped) onProblem(name === 'NotFoundError' ? 'failed' : 'denied');
+        if (!stopped) {
+          if (name === 'NotFoundError') onProblem('cancelled');
+          else onProblem('denied');
+        }
       }
     })();
     return () => {
@@ -70,22 +87,43 @@ export const transport: LightsTransport = {
   async connect(id, onLost) {
     const found = picked.get(id);
     if (!found?.gatt) throw new Error('failed');
+    if (device && lostListener) {
+      device.removeEventListener('gattserverdisconnected', lostListener);
+      if (device !== found) device.gatt?.disconnect();
+    }
+    device = null;
+    characteristic = null;
+    lostListener = null;
     const server = await found.gatt.connect();
     const service = await server.getPrimaryService(UART_SERVICE);
     characteristic = await service.getCharacteristic(UART_WRITE);
     device = found;
-    lostListener = () => {
+    const listener = () => {
       if (device !== found) return;
+      found.removeEventListener('gattserverdisconnected', listener);
       device = null;
       characteristic = null;
+      lostListener = null;
       onLost();
     };
-    found.addEventListener('gattserverdisconnected', lostListener);
+    lostListener = listener;
+    found.addEventListener('gattserverdisconnected', listener);
   },
 
   async write(chunk) {
     if (!characteristic) throw new Error('not connected');
-    await characteristic.writeValueWithoutResponse(new TextEncoder().encode(chunk));
+    const bytes = new TextEncoder().encode(chunk);
+    const props = characteristic.properties;
+    if (
+      characteristic.writeValueWithoutResponse &&
+      (!props || props.writeWithoutResponse || !props.write)
+    ) {
+      await characteristic.writeValueWithoutResponse(bytes);
+    } else if (characteristic.writeValueWithResponse) {
+      await characteristic.writeValueWithResponse(bytes);
+    } else {
+      throw new Error('not writable');
+    }
   },
 
   async disconnect() {

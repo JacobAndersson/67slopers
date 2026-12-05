@@ -1,12 +1,16 @@
 import { PermissionsAndroid, Platform } from 'react-native';
 import type { BleManager, Device } from 'react-native-ble-plx';
 
-import { UART_SERVICE, UART_WRITE, isBoardName } from './protocol';
+import { UART_SERVICE, UART_WRITE, isBoardDevice, isBoardName } from './protocol';
 import type { LightsProblem, LightsTransport } from './transport';
+
+/** Brief pause after GATT discovery so Android's BLE stack is settled before the first write. */
+const POST_CONNECT_SETTLE_MS = 150;
 
 let manager: BleManager | null = null;
 let device: Device | null = null;
 let withResponse = false;
+let canFallbackWithResponse = false;
 
 /** Created on first use: nothing Bluetooth loads until the climber asks for the lights. */
 function getManager(): BleManager | null {
@@ -56,17 +60,28 @@ export const transport: LightsTransport = {
       return () => {};
     }
     let stopped = false;
-    problem(m).then((p) => {
-      if (stopped) return;
-      if (p) return onProblem(p);
-      m.startDeviceScan(null, { allowDuplicates: false }, (error, found) => {
-        if (error) return onProblem('failed');
-        const name = found?.name ?? found?.localName;
-        if (found && isBoardName(name)) {
-          onDevice({ id: found.id, name: name!, rssi: found.rssi ?? undefined });
-        }
+    problem(m)
+      .then((p) => {
+        if (stopped) return;
+        if (p) return onProblem(p);
+        m.startDeviceScan(null, { allowDuplicates: false }, (error, found) => {
+          if (stopped) return;
+          if (error) return onProblem('failed');
+          const name = found?.name ?? found?.localName;
+          if (found && isBoardDevice(name, found.serviceUUIDs)) {
+            const byName = isBoardName(name);
+            onDevice({
+              id: found.id,
+              name: name?.trim() || found.id,
+              rssi: found.rssi ?? undefined,
+              matchedByName: byName,
+            });
+          }
+        });
+      })
+      .catch(() => {
+        if (!stopped) onProblem('failed');
       });
-    });
     return () => {
       stopped = true;
       m.stopDeviceScan();
@@ -79,19 +94,28 @@ export const transport: LightsTransport = {
     const p = await problem(m);
     if (p) throw new Error(p);
     m.stopDeviceScan();
+    if (device) {
+      const prev = device;
+      device = null;
+      await prev.cancelConnection().catch(() => {});
+    }
     const connected = await m.connectToDevice(id, { timeout: 8000 });
-    await connected.discoverAllServicesAndCharacteristics();
-    const characteristics = await connected.characteristicsForService(UART_SERVICE);
-    const rx = characteristics.find((c) => c.uuid.toLowerCase() === UART_WRITE);
-    if (!rx) {
+    try {
+      await connected.discoverAllServicesAndCharacteristics();
+      const characteristics = await connected.characteristicsForService(UART_SERVICE);
+      const rx = characteristics.find((c) => c.uuid.toLowerCase() === UART_WRITE);
+      if (!rx) throw new Error('failed');
+      withResponse = rx.isWritableWithResponse && !rx.isWritableWithoutResponse;
+      canFallbackWithResponse = rx.isWritableWithResponse;
+      await new Promise((resolve) => setTimeout(resolve, POST_CONNECT_SETTLE_MS));
+    } catch {
       await connected.cancelConnection().catch(() => {});
       throw new Error('failed');
     }
-    withResponse = rx.isWritableWithResponse && !rx.isWritableWithoutResponse;
     device = connected;
     const subscription = connected.onDisconnected(() => {
       subscription.remove();
-      if (device?.id === connected.id) {
+      if (device === connected) {
         device = null;
         onLost();
       }
@@ -101,9 +125,17 @@ export const transport: LightsTransport = {
   async write(chunk) {
     if (!device) throw new Error('not connected');
     const data = btoa(chunk);
-    if (withResponse)
+    if (withResponse) {
       await device.writeCharacteristicWithResponseForService(UART_SERVICE, UART_WRITE, data);
-    else await device.writeCharacteristicWithoutResponseForService(UART_SERVICE, UART_WRITE, data);
+      return;
+    }
+    try {
+      await device.writeCharacteristicWithoutResponseForService(UART_SERVICE, UART_WRITE, data);
+    } catch (error) {
+      if (!canFallbackWithResponse || !device) throw error;
+      withResponse = true;
+      await device.writeCharacteristicWithResponseForService(UART_SERVICE, UART_WRITE, data);
+    }
   },
 
   async disconnect() {

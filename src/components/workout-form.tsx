@@ -1,4 +1,4 @@
-import { useNavigation, useRouter } from 'expo-router';
+import { useFocusEffect, useNavigation, useRouter } from 'expo-router';
 import { BooksIcon } from 'phosphor-react-native/src/icons/Books';
 import { CaretRightIcon } from 'phosphor-react-native/src/icons/CaretRight';
 import { PlayIcon } from 'phosphor-react-native/src/icons/Play';
@@ -6,7 +6,7 @@ import { PlusIcon } from 'phosphor-react-native/src/icons/Plus';
 import { RepeatIcon } from 'phosphor-react-native/src/icons/Repeat';
 import { TrashIcon } from 'phosphor-react-native/src/icons/Trash';
 import { WarningCircleIcon } from 'phosphor-react-native/src/icons/WarningCircle';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, View, type TextInput } from 'react-native';
 
 import { useLargeText } from '@/hooks/use-large-text';
@@ -102,7 +102,7 @@ export function WorkoutForm({
   const [description, setDescription] = useState(
     initial?.description ?? template?.description ?? ''
   );
-  const [showDescription, setShowDescription] = useState(!!initial);
+  const [showDescription, setShowDescription] = useState(!!initial || !!template?.description);
   const [showBoards, setShowBoards] = useState(false);
   const [steps, setSteps] = useState<EditableStep[]>(() =>
     withIds(initial?.steps ?? template?.steps ?? templateSteps())
@@ -121,14 +121,6 @@ export function WorkoutForm({
   const board = getBoard(boardId);
   const large = useLargeText();
 
-  // Direct web links can mount before storage finishes. Apply the saved default once;
-  // never replace an edited choice or change an already-open builder after board setup.
-  useEffect(() => {
-    if (defaultsApplied.current || !hydrated) return;
-    defaultsApplied.current = true;
-    if (!initial && !template?.board && !boardEdited.current) setBoardId(preferredBoard);
-  }, [hydrated, initial, template?.board, preferredBoard]);
-
   const plain = useMemo(() => stripIds(steps), [steps]);
   const usedHolds = useMemo(() => holdsInWorkout(plain), [plain]);
   const total = useMemo(() => estimateDuration({ steps: plain }), [plain]);
@@ -142,11 +134,24 @@ export function WorkoutForm({
     steps: plain,
   });
 
-  // Leaving with changes asks first (design: builder-discard). Saving and starting leave freely.
+  // Leaving with changes asks first (design: builder-discard). Saving leaves freely.
   const snapshot = JSON.stringify({ name, description, boardId, plain });
-  const [startState] = useState(snapshot);
+  const [startState, setStartState] = useState(snapshot);
+
+  // Direct web links can mount before storage finishes. Apply the saved default once
+  // without marking an untouched form dirty.
+  useEffect(() => {
+    if (defaultsApplied.current || !hydrated) return;
+    defaultsApplied.current = true;
+    if (!initial && !template?.board && !boardEdited.current) {
+      setBoardId(preferredBoard);
+      setStartState(JSON.stringify({ name, description, boardId: preferredBoard, plain }));
+    }
+  }, [hydrated, initial, template?.board, preferredBoard, name, description, plain]);
+
   const dirty = snapshot !== startState;
   const leaving = useRef(false);
+  const pickingFromSetup = useRef(false);
   const [discardAction, setDiscardAction] = useState<unknown>(null);
   useEffect(
     () =>
@@ -173,6 +178,17 @@ export function WorkoutForm({
     if (usedHolds.length > 0) setPendingBoard(next);
     else applyBoard(next);
   };
+  const requestBoardRef = useRef(requestBoard);
+  useEffect(() => {
+    requestBoardRef.current = requestBoard;
+  });
+  useFocusEffect(
+    useCallback(() => {
+      if (!pickingFromSetup.current) return;
+      pickingFromSetup.current = false;
+      requestBoardRef.current(useStore.getState().preferredBoard);
+    }, [])
+  );
   const picking = pickingId ? findStep(steps, pickingId) : undefined;
   const pickingHolds = picking && picking.kind !== 'repeat' ? picking.holds : undefined;
 
@@ -229,7 +245,7 @@ export function WorkoutForm({
               size="lg"
               className={large ? 'w-full flex-none' : 'flex-1'}
               disabled={!valid}
-              onPress={() => leave(() => onStart(values()))}>
+              onPress={() => onStart(values())}>
               <Icon
                 as={PlayIcon}
                 weight="fill"
@@ -309,7 +325,7 @@ export function WorkoutForm({
           <Button
             variant="outline"
             size="sm"
-            className={large ? 'h-auto min-h-12 self-start px-5 py-2' : 'w-[100px] px-0'}
+            className={large ? 'h-auto min-h-12 self-start px-5 py-2' : 'min-w-[100px] px-4'}
             accessibilityState={{ expanded: showBoards }}
             onPress={() => setShowBoards((v) => !v)}>
             <Text>{showBoards ? 'Done' : 'Change'}</Text>
@@ -319,7 +335,10 @@ export function WorkoutForm({
           <EditorReveal className="mt-4">
             <BoardPicker value={boardId} onChange={requestBoard} />
             <Pressable
-              onPress={() => router.push('/board-setup')}
+              onPress={() => {
+                pickingFromSetup.current = true;
+                router.push('/board-setup');
+              }}
               accessibilityRole="button"
               className="-mx-3 mt-3 h-14 flex-row items-center px-3 active:opacity-70">
               <Text className="type-row flex-1">See all boards</Text>

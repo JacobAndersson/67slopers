@@ -1,4 +1,5 @@
 import { SettingGroup, SettingRow } from '@/components/setting-row';
+import { canAutoReconnect } from '@/lib/moonboard/lights';
 import { useClimb } from '@/lib/store/climb';
 
 /**
@@ -26,12 +27,14 @@ export function LightSettings({ className }: { className?: string }) {
         checked={lights.browse}
         onCheckedChange={(browse) => setLights({ browse })}
       />
-      <SettingRow
-        title="Connect automatically"
-        description="When Climb opens near the board"
-        checked={lights.autoConnect}
-        onCheckedChange={(autoConnect) => setLights({ autoConnect })}
-      />
+      {canAutoReconnect ? (
+        <SettingRow
+          title="Connect automatically"
+          description="When Climb opens near the board"
+          checked={lights.autoConnect}
+          onCheckedChange={(autoConnect) => setLights({ autoConnect })}
+        />
+      ) : null}
     </SettingGroup>
   );
 }

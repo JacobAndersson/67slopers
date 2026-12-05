@@ -100,8 +100,8 @@ export default function BoardSetupScreen() {
           );
         })}
       </View>
-      <Button variant="ghost" className="mt-3" onPress={() => finish(true)}>
-        <Text>Skip board setup</Text>
+      <Button variant="ghost" className="mt-3" disabled={!hydrated} onPress={() => finish(true)}>
+        <Text>{preferred ? 'Clear default board' : 'Skip board setup'}</Text>
       </Button>
     </Screen>
   );

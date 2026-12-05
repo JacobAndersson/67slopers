@@ -113,8 +113,8 @@ export function restorePresetDescriptions(
 }
 
 /**
- * Persist v5 adds Gen Z mode without rewriting v4 workouts or sessions; v6 restores the
- * descriptions of seeded built-in workouts.
+ * Persist v5 added a setting (Gen Z mode, since removed: `normalizeSettings` drops it) without
+ * rewriting v4 workouts or sessions; v6 restores the descriptions of seeded built-in workouts.
  */
 export function migrateStore(persisted: unknown, version: number): Record<string, unknown> {
   const state = { ...(persisted as Record<string, unknown>) };

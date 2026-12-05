@@ -28,7 +28,11 @@ const TWO_DIGITS = uniformModel(98);
 /** Whitespace collapsed, trimmed and cut to `MAX_TEXT`: the text a code round-trips. */
 export function normalizeText(text: string): string {
   const collapsed = text.replace(/\s+/g, ' ').trim();
-  return collapsed.length > MAX_TEXT ? collapsed.slice(0, MAX_TEXT).trim() : collapsed;
+  if (collapsed.length <= MAX_TEXT) return collapsed;
+  let cut = collapsed.slice(0, MAX_TEXT);
+  const last = cut.charCodeAt(cut.length - 1);
+  if (last >= 0xd800 && last <= 0xdbff) cut = cut.slice(0, -1);
+  return cut.trim();
 }
 
 const firstCodePoint = (s: string) => String.fromCodePoint(s.codePointAt(0) ?? 0);

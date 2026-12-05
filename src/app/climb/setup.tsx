@@ -24,6 +24,7 @@ import {
   getLayout,
   normalizeSetup,
 } from '@/lib/moonboard/boards';
+import { disconnect } from '@/lib/moonboard/lights';
 import {
   benchmarkCount,
   countClimbable,
@@ -100,13 +101,13 @@ function Profile({ angle, width }: { angle: Angle; width: number }) {
  * outside the palette appear (design/rivet/app/README.md).
  */
 const SWATCH: Record<number, string> = {
-  0: '#FFFFFF',
-  1: '#141A2E',
-  2: '#E9C64A',
-  3: '#D9483B',
-  4: '#C9A27A',
-  5: '#B48B5E',
-  6: '#9C7447',
+  0: '#E8B820',
+  1: '#F8F6F1',
+  2: '#2A3040',
+  3: '#CF3A34',
+  4: '#D6A570',
+  5: '#C1905B',
+  6: '#AB7A47',
 };
 
 /**
@@ -120,6 +121,7 @@ export default function SetupScreen() {
   // `?add=1` sets up one more wall instead of changing the current one.
   const params = useLocalSearchParams<{ add?: string; layout?: string; angle?: string }>();
   const { add } = params;
+  const hydrated = useClimb((s) => s.hydrated);
   const current = useClimb((s) => s.setup);
   const addBoard = useClimb((s) => s.addBoard);
   const saved = add ? undefined : current;
@@ -134,6 +136,11 @@ export default function SetupScreen() {
       ...(angle === 25 || angle === 40 ? { angle } : {}),
     });
   });
+  const [syncedHydrated, setSyncedHydrated] = useState(hydrated);
+  if (!syncedHydrated && hydrated) {
+    setSyncedHydrated(true);
+    if (saved) setDraft(saved);
+  }
   const [step, setStep] = useState<StepId>('layout');
   const layout = getLayout(draft.layout);
   const board = boardKey(draft);
@@ -145,10 +152,14 @@ export default function SetupScreen() {
   const position = steps.indexOf(step);
   const fitting = useMemo(() => countClimbable(board, draft.holdSets), [board, draft.holdSets]);
 
-  const next = () => {
+  const next = async () => {
     if (position < steps.length - 1) return setStep(steps[position + 1]);
-    if (add) addBoard(draft);
-    else setSetup(draft);
+    if (add) {
+      await disconnect();
+      addBoard(draft);
+    } else {
+      setSetup(draft);
+    }
     if (saved || add) router.back();
     else setStep('lights');
   };
@@ -159,6 +170,8 @@ export default function SetupScreen() {
         <MoonBoard
           width={222}
           rows={layout.rows}
+          layout={draft.layout}
+          holdSets={draft.holdSets}
           holds={sampleProblem(board)}
           labels={false}
           radius={20}
@@ -235,9 +248,10 @@ export default function SetupScreen() {
                 <Choice
                   key={option.id}
                   selected={on}
-                  onPress={() =>
-                    setDraft(normalizeSetup({ ...defaultSetup(option.id), angle: draft.angle }))
-                  }>
+                  onPress={() => {
+                    if (option.id === draft.layout) return;
+                    setDraft(normalizeSetup({ ...defaultSetup(option.id), angle: draft.angle }));
+                  }}>
                   <View className="h-[90px] flex-row items-center pl-5 pr-4">
                     <Svg width={34} height={48}>
                       {Array.from({ length: 20 }, (_, i) => (

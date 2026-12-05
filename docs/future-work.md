@@ -176,8 +176,7 @@ on 2026-09-11. [Crimpd](https://www.crimpd.com/) offered coached workouts, train
 and progress analytics. These are published product claims, not hands-on verification.
 
 The opportunity is a free, unrestricted hangboard experience that earns preference
-through usability, trust, and useful training history. Keep Gen Z mode as optional
-personality; prioritize these fundamentals over further investment in that mode.
+through usability, trust, and useful training history.
 
 ## Proposed next release
 

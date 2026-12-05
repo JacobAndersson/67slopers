@@ -3,7 +3,7 @@ import { InfoIcon } from 'phosphor-react-native/src/icons/Info';
 import { LightbulbFilamentIcon } from 'phosphor-react-native/src/icons/LightbulbFilament';
 import { QrCodeIcon } from 'phosphor-react-native/src/icons/QrCode';
 import { useMemo } from 'react';
-import { View, useWindowDimensions } from 'react-native';
+import { Platform, View, useWindowDimensions } from 'react-native';
 
 import { MoonBoard } from '@/components/moon-board';
 import { MissingScreen } from '@/components/missing-screen';
@@ -16,20 +16,23 @@ import { DOT } from '@/lib/copy';
 import { boardKey, getLayout, parseBoardKey } from '@/lib/moonboard/boards';
 import { gradeLabel } from '@/lib/moonboard/grades';
 import { displayName } from '@/lib/moonboard/names';
-import { light, useLights } from '@/lib/moonboard/lights';
+import { disconnect, light, useLights } from '@/lib/moonboard/lights';
 import { decodeProblemCode } from '@/lib/moonboard/problem-code';
 import { useClimb } from '@/lib/store/climb';
 
 /**
  * A problem from a scanned code (design: share-import-problem, share-import-other-board).
  * Everything is in the code, so it shows straight away, offline; nothing is saved until the
- * climber chooses to. A problem for another board says so and offers to set that board up.
+ * climber chooses to. A problem for another board says so and offers to switch to or set it up.
  */
 export default function ImportProblemScreen() {
-  const { code = '' } = useLocalSearchParams<{ code?: string }>();
+  const { code: rawCode = '' } = useLocalSearchParams<{ code?: string | string[] }>();
+  const code = Array.isArray(rawCode) ? (rawCode[0] ?? '') : rawCode;
   const router = useRouter();
   const { width } = useWindowDimensions();
   const setup = useClimb((s) => s.setup);
+  const others = useClimb((s) => s.others);
+  const switchBoard = useClimb((s) => s.switchBoard);
   const scale = useClimb((s) => s.gradeScale);
   const addCustom = useClimb((s) => s.addCustom);
   const connected = useLights((s) => s.status === 'connected');
@@ -42,14 +45,16 @@ export default function ImportProblemScreen() {
         slashed
         title={'That isn’t\na Rivet code.'}
         body="Rivet only reads its own workout and problem codes."
-        action="Scan again"
-        onAction={() => router.replace('/scan')}
+        action={Platform.OS === 'web' ? 'Back to home' : 'Scan again'}
+        onAction={() => router.replace(Platform.OS === 'web' ? '/' : '/scan')}
       />
     );
   }
   const where = parseBoardKey(problem.board);
   const layout = getLayout(where.layout);
+  const boardTitle = `${layout.name} (${where.angle}°)`;
   const fits = !!setup && boardKey(setup) === problem.board;
+  const parkedIndex = others.findIndex((other) => boardKey(other.setup) === problem.board);
 
   return (
     <Screen
@@ -78,6 +83,15 @@ export default function ImportProblemScreen() {
               <Text>Save</Text>
             </Button>
           </View>
+        ) : parkedIndex >= 0 ? (
+          <Button
+            size="lg"
+            onPress={async () => {
+              await disconnect();
+              switchBoard(parkedIndex);
+            }}>
+            <Text numberOfLines={1}>Switch to {boardTitle}</Text>
+          </Button>
         ) : (
           <Button
             size="lg"
@@ -91,7 +105,7 @@ export default function ImportProblemScreen() {
                 },
               })
             }>
-            <Text numberOfLines={1}>Set up {layout.name}</Text>
+            <Text numberOfLines={1}>Set up {boardTitle}</Text>
           </Button>
         )
       }>
@@ -107,13 +121,20 @@ export default function ImportProblemScreen() {
         <Text className="type-bignum">{gradeLabel(problem.grade, scale)}</Text>
       </View>
       <View className="mt-4 items-center">
-        <MoonBoard width={Math.min(width - 104, 340)} rows={layout.rows} holds={problem} />
+        <MoonBoard
+          width={Math.min(width - 104, 340)}
+          rows={layout.rows}
+          layout={layout.id}
+          holds={problem}
+        />
       </View>
       {fits ? null : (
         <View className="mt-4 flex-row items-center gap-3 rounded-tile bg-raised px-4 py-3">
           <Icon as={InfoIcon} size={22} />
           <Text className="type-caption flex-1 text-sm">
-            This problem is for the {layout.name}. Set that board up to save it.
+            {parkedIndex >= 0
+              ? `This problem is for your ${boardTitle}. Switch to that board to save it.`
+              : `This problem is for the ${boardTitle}. Set that board up to save it.`}
           </Text>
         </View>
       )}

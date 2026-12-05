@@ -30,7 +30,7 @@ export function SectionHeader({
       <View className="shrink flex-row items-center gap-1">
         {children}
         {actionLabel && onAction ? (
-          <Pressable onPress={onAction} hitSlop={12} accessibilityRole="button">
+          <Pressable onPress={onAction} hitSlop={14} accessibilityRole="button">
             <Text className="type-sub text-muted">{actionLabel}</Text>
           </Pressable>
         ) : null}

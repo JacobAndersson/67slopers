@@ -6,7 +6,11 @@ import { useStore } from '@/lib/store/store';
 
 /** Runs a saved workout. `?autostart=1` (Start on Home) counts down straight away. */
 export default function RunScreen() {
-  const { id, autostart } = useLocalSearchParams<{ id: string; autostart?: string }>();
+  const { id, autostart: rawAutostart } = useLocalSearchParams<{
+    id: string;
+    autostart?: string | string[];
+  }>();
+  const autostart = Array.isArray(rawAutostart) ? rawAutostart[0] : rawAutostart;
   const workout = useStore((s) => s.workouts.find((w) => w.id === id));
 
   if (!workout) return <MissingWorkout />;

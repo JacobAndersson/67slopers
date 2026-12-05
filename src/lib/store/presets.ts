@@ -98,7 +98,6 @@ export const PRESETS: Preset[] = [
     steps: [
       prep(10),
       repeat(3, [repeat(6, [hang(7, 'Half crimp'), rest(3)]), rest(180)]),
-      rest(180),
       repeat(3, [repeat(6, [hang(7, 'Open hand'), rest(3)]), rest(180)]),
     ],
   },
@@ -132,9 +131,7 @@ export const PRESETS: Preset[] = [
     steps: [
       prep(10),
       repeat(3, [hang(10, 'Half crimp'), rest(180)]),
-      rest(180),
       repeat(3, [hang(10, 'Open hand'), rest(180)]),
-      rest(180),
       repeat(3, [hang(10, 'Three-finger drag'), rest(180)]),
     ],
   },

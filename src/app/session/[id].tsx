@@ -1,11 +1,12 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { CalendarXIcon } from 'phosphor-react-native/src/icons/CalendarX';
-import { DotsThreeVerticalIcon } from 'phosphor-react-native/src/icons/DotsThreeVertical';
 import { PlayIcon } from 'phosphor-react-native/src/icons/Play';
+import { TrashIcon } from 'phosphor-react-native/src/icons/Trash';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 
 import { ConfirmSheet } from '@/components/confirm-sheet';
+import { FeelPicker } from '@/components/feel';
 import { Field } from '@/components/field';
 import { IconButton } from '@/components/icon-button';
 import { Progress } from '@/components/data-bars';
@@ -13,29 +14,25 @@ import { MetricGrid } from '@/components/metric-grid';
 import { MissingScreen } from '@/components/missing-screen';
 import { Screen } from '@/components/screen';
 import { SectionHeader } from '@/components/section-header';
-import { Segmented } from '@/components/segmented';
 import { TopBar } from '@/components/top-bar';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
 import { DOT } from '@/lib/copy';
-import { formatClock, formatTime } from '@/lib/dates';
+import { formatClock, formatShortDate, formatTime } from '@/lib/dates';
 import { CASCADE_MS } from '@/lib/motion';
 import { sessionVerdict, setResults } from '@/lib/session-sets';
 import { useStore } from '@/lib/store/store';
-import { FEELS, FEEL_LABELS, type Session } from '@/lib/store/types';
+import type { Session } from '@/lib/store/types';
 import { hangOutcomes } from '@/lib/workout-summary';
 import { sameTimings } from '@/lib/workout-steps';
+
+const SHORT_WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 /** "Thu, 12 Nov · 09:05". */
 function when(iso: string) {
   const date = new Date(iso);
-  const day = date.toLocaleDateString(undefined, {
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-  });
-  return `${day}${DOT}${formatTime(iso)}`;
+  return `${SHORT_WEEKDAYS[date.getDay()]}, ${formatShortDate(date)}${DOT}${formatTime(iso)}`;
 }
 
 /** One session (design: log-session, log-session-changed, share-delete-session). */
@@ -49,8 +46,10 @@ export default function SessionScreen() {
   const updateSession = useStore((s) => s.updateSession);
   const deleteSession = useStore((s) => s.deleteSession);
   const [confirm, setConfirm] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   if (!session) {
+    if (deleting) return <Screen header={<TopBar />} />;
     return hydrated ? (
       <MissingScreen
         icon={CalendarXIcon}
@@ -67,9 +66,11 @@ export default function SessionScreen() {
     if (workout && !changed) {
       router.push(`/workout/${workout.id}/run`);
     } else {
-      // Run exactly what this session ran. It still counts for the workout, if any.
+      // Run exactly what this session ran. Unnamed quick workouts leave the save prompt empty.
+      const unnamedQuick = !session.workoutId && session.workoutName === 'Quick workout';
       setDraft({
         name: session.workoutName,
+        saveNameDefault: unnamedQuick ? '' : session.workoutName,
         timings: session.snapshot,
         ...(workout ? { workoutId: workout.id } : {}),
       });
@@ -82,11 +83,7 @@ export default function SessionScreen() {
       header={
         <TopBar
           right={
-            <IconButton
-              icon={DotsThreeVerticalIcon}
-              label="Delete session"
-              onPress={() => setConfirm(true)}
-            />
+            <IconButton icon={TrashIcon} label="Delete session" onPress={() => setConfirm(true)} />
           }
         />
       }
@@ -130,16 +127,15 @@ export default function SessionScreen() {
       ) : null}
 
       <Text className="type-body-b mt-8">How did it feel?</Text>
-      <Segmented
-        className="mt-3"
-        height={64}
-        value={session.feel ?? null}
-        options={FEELS.map((feel) => ({ value: feel, label: FEEL_LABELS[feel] }))}
-        onChange={(feel) =>
-          // Tap the chosen one again to clear it.
-          updateSession(session.id, { feel: session.feel === feel ? undefined : feel })
-        }
-      />
+      <View className="mt-3">
+        <FeelPicker
+          value={session.feel}
+          onChange={(feel) =>
+            // Tap the chosen one again to clear it.
+            updateSession(session.id, { feel: session.feel === feel ? undefined : feel })
+          }
+        />
+      </View>
 
       <Text className="type-body-b mt-8">Note</Text>
       <NoteField
@@ -157,6 +153,7 @@ export default function SessionScreen() {
         destructive={{
           label: 'Delete session',
           onPress: () => {
+            setDeleting(true);
             setConfirm(false);
             deleteSession(session.id);
             if (router.canGoBack()) router.back();
