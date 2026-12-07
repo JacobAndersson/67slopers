@@ -14,7 +14,7 @@ import { PencilSimpleIcon } from 'phosphor-react-native/src/icons/PencilSimple';
 import { QrCodeIcon } from 'phosphor-react-native/src/icons/QrCode';
 import { SealCheckIcon } from 'phosphor-react-native/src/icons/SealCheck';
 import { TrashIcon } from 'phosphor-react-native/src/icons/Trash';
-import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Platform, View, useWindowDimensions } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
@@ -49,7 +49,7 @@ import { useBoard } from '@/hooks/use-board';
 import { DOT, shortDay } from '@/lib/copy';
 import { filterProblems } from '@/lib/moonboard/filter';
 import { gradeLabel } from '@/lib/moonboard/grades';
-import { describeHold } from '@/lib/moonboard/hold-map';
+import { describeHold, type BoardHold } from '@/lib/moonboard/hold-map';
 import { light, lightsOff, useLights } from '@/lib/moonboard/lights';
 import { entriesFor, entryLabel, makeEntry, statusLabel } from '@/lib/moonboard/logbook';
 import { displayName } from '@/lib/moonboard/names';
@@ -103,6 +103,11 @@ export default function ProblemScreen() {
     { kind: 'problem' } | { kind: 'entry'; id: string } | null
   >(null);
   const [inspected, setInspected] = useState<string | null>(null);
+  const handleHoldInspect = useCallback(
+    (hold: BoardHold | null) =>
+      setInspected((cur) => (hold && cur !== hold.coord ? hold.coord : null)),
+    []
+  );
   const [prevId, setPrevId] = useState(id);
   if (id !== prevId) {
     setPrevId(id);
@@ -337,14 +342,7 @@ export default function ProblemScreen() {
                         holds={item}
                         lit={item.id === problem.id && lit}
                         inspectedCoord={item.id === problem.id ? inspected : null}
-                        onHoldInspect={
-                          item.id === problem.id
-                            ? (hold) =>
-                                setInspected((cur) =>
-                                  hold && cur !== hold.coord ? hold.coord : null
-                                )
-                            : undefined
-                        }
+                        onHoldInspect={item.id === problem.id ? handleHoldInspect : undefined}
                       />
                     ) : null}
                   </View>

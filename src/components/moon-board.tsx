@@ -8,22 +8,17 @@ import Animated, {
   withDelay,
   withTiming,
 } from 'react-native-reanimated';
-import Svg, { Circle, G, Line, Path, Rect, Text as SvgText } from 'react-native-svg';
+import Svg, { Circle, G, Line, Path } from 'react-native-svg';
 
 import { Text } from '@/components/ui/text';
-import { COLUMNS, getHoldSet } from '@/lib/moonboard/boards';
+import { COLUMNS, getHoldSet, getLayout } from '@/lib/moonboard/boards';
 import { BOARD_IMAGES } from '@/lib/moonboard/generated/board-images';
 import { holdName, parseHold } from '@/lib/moonboard/grid';
-import {
-  SHAPE_LABEL,
-  holdAt,
-  holdsForLayout,
-  type BoardHold,
-  type HoldShape,
-} from '@/lib/moonboard/hold-map';
+import { BOARD_PANEL, HOLD_MATERIAL, HOLD_SHAPES } from '@/lib/moonboard/hold-artwork';
+import { SHAPE_LABEL, holdAt, holdsForLayout, type BoardHold } from '@/lib/moonboard/hold-map';
 import { describeHolds } from '@/lib/moonboard/names';
 import { ROLES, type LayoutId, type ProblemHolds, type Role } from '@/lib/moonboard/types';
-import { nunito } from '@/lib/fonts';
+import { WALL_LAYERS } from '@/lib/moonboard/wall-layers';
 import { EASE_OUT, REDUCED_FADE } from '@/lib/motion';
 import { PALETTE, WALL } from '@/lib/theme';
 import { useAppTheme } from '@/lib/use-theme';
@@ -36,124 +31,14 @@ const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 /** A lit hold's halo: the LED colour at 34 %. */
 const HALO = 0.34;
 
-/** Real physical PU resin & birch plywood palettes for MoonBoard hold sets. */
-type Material = {
-  body: string;
-  lip: string;
-  shadow: string;
-  stroke: string;
-  bolt: string;
-  grain?: string;
-};
-
-const MATERIAL: Record<ReturnType<typeof getHoldSet>['swatch'], Material> = {
-  yellow: {
-    body: '#E8B820',
-    lip: '#FCE47A',
-    shadow: '#9B720A',
-    stroke: '#876207',
-    bolt: '#5E4305',
-  },
-  white: {
-    body: '#F8F6F1',
-    lip: '#FFFFFF',
-    shadow: '#C9C2B5',
-    stroke: '#A39B8D',
-    bolt: '#7A7265',
-  },
-  black: {
-    body: '#2A3040',
-    lip: '#5B657F',
-    shadow: '#11141D',
-    stroke: '#161A25',
-    bolt: '#080A0F',
-  },
-  red: {
-    body: '#CF3A34',
-    lip: '#F0746E',
-    shadow: '#851D19',
-    stroke: '#731814',
-    bolt: '#4B0E0C',
-  },
-  wood: {
-    body: '#D6A570',
-    lip: '#EECD9F',
-    shadow: '#98693A',
-    stroke: '#865A2E',
-    bolt: '#5C3C1C',
-    grain: '#BD8B56',
-  },
-};
-
-/** Subtle warm plywood panel tones so White Set A and Black Set B holds both read cleanly. */
-const BOARD_PANEL = {
-  light: {
-    bg: '#ECE4D6',
-    grid: '#3C3022',
-    gridOpacity: 0.08,
-    tnut: '#3C3022',
-    tnutOpacity: 0.16,
-  },
-  dark: {
-    bg: '#1A1F2B',
-    grid: '#E8EBF5',
-    gridOpacity: 0.06,
-    tnut: '#E8EBF5',
-    tnutOpacity: 0.16,
-  },
-};
-
-/**
- * Six sculpted climbing-hold silhouettes in normalized [-10, +10] space with the primary catching
- * surface facing North (up, y < 0). Rotating by compass `angle` turns the grip naturally.
- */
-type HoldSpec = {
-  body: string;
-  lip: string;
-  depth?: string;
-  cavity?: string;
-  bolt: [number, number, number];
-};
-
-const HOLD_SHAPES: Record<HoldShape, HoldSpec> = {
-  crimp: {
-    body: 'M -8.6 -2.2 C -7.6 -4.6 -3.8 -5.2 0.2 -5.0 C 4.2 -4.8 7.8 -4.0 8.6 -1.8 C 9.2 0.4 7.0 3.4 4.4 4.4 C 1.4 5.5 -3.6 5.4 -6.4 3.8 C -8.6 2.5 -9.4 -0.1 -8.6 -2.2 Z',
-    lip: 'M -6.8 -3.3 Q 0 -4.4 6.8 -2.9',
-    depth: 'M -6.4 2.4 Q 0 4.6 6.0 2.5',
-    bolt: [0.6, 0.7, 1.45],
-  },
-  pinch: {
-    body: 'M -5.2 -6.8 C -2.6 -8.6 2.6 -8.4 5.0 -6.2 C 6.8 -4.2 6.8 1.6 5.5 5.2 C 4.2 8.2 1.2 8.8 -1.8 8.3 C -4.6 7.8 -6.4 5.4 -6.5 1.6 C -6.6 -2.0 -7.0 -5.0 -5.2 -6.8 Z',
-    lip: 'M -4.2 -4.6 Q -5.1 0.6 -3.8 5.0 M 4.0 -4.2 Q 4.8 0.6 3.5 4.8',
-    depth: 'M -3.2 6.4 Q 0 7.8 3.2 6.0',
-    bolt: [0, 1.2, 1.45],
-  },
-  pocket: {
-    body: 'M -6.8 -3.6 C -5.2 -6.8 1.2 -7.5 5.4 -5.4 C 8.3 -3.6 8.8 1.4 6.6 4.6 C 4.2 7.5 -2.2 7.8 -5.8 5.4 C -8.3 3.4 -8.4 -0.8 -6.8 -3.6 Z',
-    cavity: 'M -4.4 -1.6 Q 0 -4.0 4.4 -1.6 Q 4.0 1.0 0 1.4 Q -4.0 1.0 -4.4 -1.6 Z',
-    lip: 'M -4.2 1.1 Q 0 2.4 4.2 1.1',
-    bolt: [0.3, 4.1, 1.25],
-  },
-  sloper: {
-    body: 'M -8.4 -1.4 C -7.8 -6.2 -3.2 -8.0 1.4 -7.6 C 6.2 -7.2 9.0 -3.8 8.6 1.2 C 8.2 5.8 4.2 7.8 -0.8 7.6 C -5.8 7.4 -9.0 3.8 -8.4 -1.4 Z',
-    lip: 'M -5.4 -4.5 Q 0.4 -6.8 5.6 -3.8',
-    depth: 'M -6.8 3.2 Q 0 6.8 6.6 3.0',
-    bolt: [0, 2.2, 1.45],
-  },
-  jug: {
-    body: 'M -9.0 -2.4 C -8.2 -6.2 -3.8 -7.4 0.6 -7.2 C 5.4 -7.0 8.8 -5.0 9.2 -1.4 C 9.4 2.4 7.0 6.2 2.4 7.0 C -2.6 7.8 -7.6 6.0 -8.8 2.4 C -9.4 0.6 -9.4 -0.8 -9.0 -2.4 Z',
-    cavity: 'M -6.4 -4.2 Q 0 -1.2 6.4 -4.0 Q 5.6 -5.8 0 -6.0 Q -5.6 -5.8 -6.4 -4.2 Z',
-    lip: 'M -6.6 -1.6 Q 0 0.4 6.6 -1.6',
-    depth: 'M -6.4 4.2 Q 0 6.4 6.4 4.0',
-    bolt: [0, 3.2, 1.45],
-  },
-  edge: {
-    body: 'M -8.6 -3.8 Q -8.6 -6.2 -5.8 -6.2 L 5.8 -6.2 Q 8.6 -6.2 8.6 -3.8 L 8.2 3.8 Q 8.0 6.2 5.2 6.2 L -5.2 6.2 Q -8.0 6.2 -8.2 3.8 Z',
-    lip: 'M -6.8 -4.7 L 6.8 -4.7',
-    depth: 'M -6.8 4.4 L 6.8 4.4',
-    bolt: [0, 1.3, 1.45],
-  },
-};
+/** Canonical string key for a hold-set list so memoised backdrops stay stable across renders. */
+function holdSetsSignature(layout: LayoutId, holdSets?: readonly number[]): string {
+  if (!holdSets) return '';
+  const all = getLayout(layout).holdSets;
+  const owned = new Set(holdSets);
+  if (all.every((id) => owned.has(id))) return '';
+  return all.filter((id) => owned.has(id)).join(',');
+}
 
 /** One 3D-shaded climbing hold placed at `(x, y)` with its real material, shape and orientation. */
 function HoldGlyph({
@@ -170,7 +55,7 @@ function HoldGlyph({
   opacity?: number;
 }) {
   const swatch = getHoldSet(hold.set).swatch;
-  const mat = MATERIAL[swatch];
+  const mat = HOLD_MATERIAL[swatch];
   const spec = HOLD_SHAPES[hold.shape];
   const [bx, by, br] = spec.bolt;
   return (
@@ -219,6 +104,224 @@ function HoldGlyph({
   );
 }
 
+/**
+ * Pre-rendered GPU hold layers for a layout: 1 image when every hold set is owned (the common
+ * path), or 1 transparent layer per set when some sets are dimmed.
+ */
+const HoldLayers = memo(function HoldLayers({
+  layout,
+  holdSetsKey,
+  left,
+  top,
+  width,
+  height,
+  ownedOpacity,
+  unownedOpacity,
+}: {
+  layout: LayoutId;
+  holdSetsKey: string;
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  ownedOpacity: number;
+  unownedOpacity: number;
+}) {
+  const layers = WALL_LAYERS[layout];
+  if (!holdSetsKey) {
+    return (
+      <Image
+        source={layers.all}
+        resizeMode="stretch"
+        fadeDuration={0}
+        style={{ position: 'absolute', left, top, width, height, opacity: ownedOpacity }}
+      />
+    );
+  }
+  const owned = new Set(holdSetsKey.split(',').map(Number));
+  return (
+    <>
+      {getLayout(layout).holdSets.map((setId) => {
+        const src = layers.sets[setId];
+        if (!src) return null;
+        return (
+          <Image
+            key={setId}
+            source={src}
+            resizeMode="stretch"
+            fadeDuration={0}
+            style={{
+              position: 'absolute',
+              left,
+              top,
+              width,
+              height,
+              opacity: owned.has(setId) ? ownedOpacity : unownedOpacity,
+            }}
+          />
+        );
+      })}
+    </>
+  );
+});
+
+/**
+ * The static wall underneath a problem: axis labels, plywood panel, grid, empty T-nuts, and the
+ * pre-rendered sculpted holds. Independent of the active problem, so swiping or tapping holds
+ * never re-renders the wall.
+ */
+const BoardBackdrop = memo(function BoardBackdrop({
+  ox,
+  oy,
+  cell,
+  rows,
+  layout,
+  holdSetsKey,
+  labels,
+  dark,
+  dimmed,
+  photo,
+  innerRadius,
+}: {
+  ox: number;
+  oy: number;
+  cell: number;
+  rows: number;
+  layout: LayoutId;
+  holdSetsKey: string;
+  labels: boolean;
+  dark: boolean;
+  dimmed: boolean;
+  photo?: number;
+  innerRadius: number;
+}) {
+  const panel = dark ? BOARD_PANEL.dark : BOARD_PANEL.light;
+  const gw = COLUMNS.length * cell;
+  const gh = rows * cell;
+
+  const { gridPath, tnutsPath } = useMemo(() => {
+    if (photo) return { gridPath: '', tnutsPath: '' };
+    const lines: string[] = [];
+    for (let c = 1; c < COLUMNS.length; c += 1) {
+      const x = (c * cell).toFixed(2);
+      lines.push(`M${x} 0V${gh.toFixed(2)}`);
+    }
+    for (let r = 1; r < rows; r += 1) {
+      const y = (r * cell).toFixed(2);
+      lines.push(`M0 ${y}H${gw.toFixed(2)}`);
+    }
+    const occupied = new Set(holdsForLayout(layout).map((h) => h.coord));
+    const nr = Math.max(0.9, cell * 0.065);
+    const tnuts: string[] = [];
+    for (let row = 0; row < rows; row += 1) {
+      for (let col = 0; col < COLUMNS.length; col += 1) {
+        const coord = holdName({ col, row });
+        if (occupied.has(coord)) continue;
+        const x = (col + 0.5) * cell;
+        const y = (rows - row - 0.5) * cell;
+        tnuts.push(
+          `M${(x - nr).toFixed(2)} ${y.toFixed(2)}a${nr.toFixed(2)} ${nr.toFixed(2)} 0 1 0 ${(2 * nr).toFixed(2)} 0a${nr.toFixed(2)} ${nr.toFixed(2)} 0 1 0 ${(-2 * nr).toFixed(2)} 0Z`
+        );
+      }
+    }
+    return { gridPath: lines.join(''), tnutsPath: tnuts.join('') };
+  }, [photo, rows, cell, gw, gh, layout]);
+
+  return (
+    <>
+      {labels ? (
+        <>
+          <View
+            style={{
+              position: 'absolute',
+              left: ox,
+              top: 0,
+              width: gw,
+              height: oy,
+              flexDirection: 'row',
+              alignItems: 'center',
+            }}>
+            {[...COLUMNS].map((letter) => (
+              <Text
+                key={letter}
+                allowFontScaling={false}
+                className="flex-1 text-center text-[10px] leading-[12px] text-muted font-bold">
+                {letter}
+              </Text>
+            ))}
+          </View>
+          <View
+            style={{
+              position: 'absolute',
+              left: 0,
+              top: oy,
+              width: ox,
+              height: gh,
+            }}>
+            {Array.from({ length: rows }, (_, i) => (
+              <View key={rows - i} className="flex-1 items-center justify-center">
+                <Text
+                  allowFontScaling={false}
+                  className="text-center text-[10px] leading-[12px] text-muted font-bold">
+                  {rows - i}
+                </Text>
+              </View>
+            ))}
+          </View>
+        </>
+      ) : null}
+
+      {photo ? (
+        <Image
+          source={photo}
+          resizeMode="cover"
+          fadeDuration={0}
+          style={{
+            position: 'absolute',
+            left: ox,
+            top: oy,
+            width: gw,
+            height: gh,
+            borderRadius: innerRadius,
+          }}
+        />
+      ) : (
+        <View
+          style={{
+            position: 'absolute',
+            left: ox,
+            top: oy,
+            width: gw,
+            height: gh,
+            borderRadius: innerRadius,
+            backgroundColor: panel.bg,
+            overflow: 'hidden',
+          }}>
+          <Svg width={gw} height={gh} style={{ position: 'absolute', left: 0, top: 0 }}>
+            <Path
+              d={gridPath}
+              stroke={panel.grid}
+              strokeOpacity={panel.gridOpacity}
+              strokeWidth={0.75}
+            />
+            <Path d={tnutsPath} fill={panel.tnut} fillOpacity={panel.tnutOpacity} />
+          </Svg>
+          <HoldLayers
+            layout={layout}
+            holdSetsKey={holdSetsKey}
+            left={0}
+            top={0}
+            width={gw}
+            height={gh}
+            ownedOpacity={dimmed ? 0.72 : 1}
+            unownedOpacity={0.16}
+          />
+        </View>
+      )}
+    </>
+  );
+});
+
 /** The halo of a lit hold. It fades in when the lights come on, one hold after another. */
 function Halo({
   cx,
@@ -247,6 +350,147 @@ function Halo({
   return <AnimatedCircle cx={cx} cy={cy} r={r} fill={color} animatedProps={animatedProps} />;
 }
 
+/**
+ * Only the active problem's ~6-12 holds (halos, LED rings, crisp 100%-opacity vector holds) and
+ * optional inspection highlight. Renders in ~1 ms instead of rebuilding ~1,800 background SVG nodes.
+ */
+const ProblemOverlay = memo(function ProblemOverlay({
+  width,
+  height,
+  ox,
+  oy,
+  cell,
+  rows,
+  layout,
+  holds,
+  lit,
+  inspectedCoord,
+  hasPhoto,
+  panelBg,
+  textColor,
+}: {
+  width: number;
+  height: number;
+  ox: number;
+  oy: number;
+  cell: number;
+  rows: number;
+  layout: LayoutId;
+  holds?: ProblemHolds;
+  lit: boolean;
+  inspectedCoord?: string | null;
+  hasPhoto: boolean;
+  panelBg: string;
+  textColor: string;
+}) {
+  const cx = (col: number) => ox + (col + 0.5) * cell;
+  const cy = (row: number) => oy + (rows - row - 0.5) * cell;
+
+  const chosen = useMemo(() => {
+    const entries: { hold: string; role: Role; col: number; row: number }[] = [];
+    const seen = new Set<string>();
+    for (const role of ROLES) {
+      for (const raw of holds?.[role] ?? []) {
+        const hold = raw.trim().toUpperCase();
+        const pos = parseHold(hold, rows);
+        if (!pos) continue;
+        // Later roles overwrite earlier ones (matches Map insertion order).
+        if (seen.has(hold)) {
+          const idx = entries.findIndex((e) => e.hold === hold);
+          if (idx >= 0) entries[idx].role = role;
+        } else {
+          seen.add(hold);
+          entries.push({ hold, role, col: pos.col, row: pos.row });
+        }
+      }
+    }
+    return entries;
+  }, [holds, rows]);
+
+  // The lights come on from the start of the problem to its finish.
+  const order = useMemo(() => {
+    if (!lit) return null;
+    const byHeight = [...chosen].sort((a, b) => a.row - b.row);
+    return new Map(byHeight.map((item, index) => [item.hold, index]));
+  }, [chosen, lit]);
+
+  if (chosen.length === 0 && !inspectedCoord) return null;
+
+  const ring = cell * 0.94;
+  const r = ring / 2;
+  const baseScale = cell / 24.5;
+  const inspectedPos = inspectedCoord ? parseHold(inspectedCoord, rows) : null;
+
+  return (
+    <Svg width={width} height={height} style={{ position: 'absolute', left: 0, top: 0 }}>
+      {/* Lit LED halos glow softly behind the active problem holds and rings. */}
+      {lit
+        ? chosen.map(({ hold, role, col, row }) => (
+            <Halo
+              key={`halo-${hold}`}
+              cx={cx(col)}
+              cy={cy(row)}
+              r={ring * 0.74}
+              color={WALL[role]}
+              order={order?.get(hold) ?? 0}
+            />
+          ))
+        : null}
+
+      {/* Problem holds stay 100% visible inside their Start / Hold / Finish LED rings. */}
+      {chosen.map(({ hold, role, col, row }) => {
+        const color = WALL[role];
+        const x = cx(col);
+        const y = cy(row);
+        const physical = !hasPhoto ? holdAt(layout, hold) : undefined;
+        return (
+          <G key={hold}>
+            <Circle
+              cx={x}
+              cy={y}
+              r={r}
+              fill={color}
+              fillOpacity={hasPhoto ? 0.14 : 0.11}
+              stroke={color}
+              strokeWidth={role === 'hold' ? 2.1 : 2.5}
+            />
+            {physical ? (
+              <HoldGlyph hold={physical} x={x} y={y} scale={baseScale * 1.04} opacity={1} />
+            ) : null}
+            {/* Start gets a crisp green pip on the rim so colour is never the only signal. */}
+            {role === 'start' ? (
+              <Circle
+                cx={x + r * 0.72}
+                cy={y + r * 0.72}
+                r={Math.max(2.3, ring * 0.13)}
+                fill={color}
+                stroke={panelBg}
+                strokeWidth={1.1}
+              />
+            ) : null}
+            {role === 'finish' ? (
+              <Circle cx={x} cy={y} r={r + 2.8} fill="none" stroke={color} strokeWidth={1.3} />
+            ) : null}
+          </G>
+        );
+      })}
+
+      {/* Optional subtle focus ring when a climber taps a hold to inspect its type. */}
+      {inspectedPos ? (
+        <Circle
+          cx={cx(inspectedPos.col)}
+          cy={cy(inspectedPos.row)}
+          r={r + 4.5}
+          fill="none"
+          stroke={textColor}
+          strokeWidth={1.6}
+          strokeDasharray="3 2.5"
+        />
+      ) : null}
+    </Svg>
+  );
+});
+
 type MoonBoardProps = {
   width: number;
   rows: number;
@@ -272,7 +516,7 @@ type MoonBoardProps = {
 };
 
 /**
- * The MoonBoard wall: renders each layout's real hold placements with 3D-shaded vector holds
+ * The MoonBoard wall: renders each layout's real hold placements with 3D-shaded holds
  * (colour-coded by hold set, shaped by grip family, rotated to bolt orientation) — or an
  * optional locally-imported board photograph when present — with the problem's start, hand and
  * finish LED rings drawn cleanly around the holds so every grip stays visible.
@@ -312,55 +556,11 @@ export const MoonBoard = memo(function MoonBoard({
   const cx = (col: number) => ox + (col + 0.5) * cell;
   const cy = (row: number) => oy + (rows - row - 0.5) * cell;
 
-  const chosen = useMemo(() => {
-    const map = new Map<string, Role>();
-    for (const role of ROLES) {
-      for (const hold of holds?.[role] ?? []) map.set(hold.trim().toUpperCase(), role);
-    }
-    return map;
-  }, [holds]);
-
-  // The lights come on from the start of the problem to its finish.
-  const order = useMemo(() => {
-    const byHeight = [...chosen.keys()].sort(
-      (a, b) => (parseHold(a, rows)?.row ?? 0) - (parseHold(b, rows)?.row ?? 0)
-    );
-    return new Map(byHeight.map((hold, index) => [hold, index]));
-  }, [chosen, rows]);
-
-  const layoutHolds = useMemo(() => holdsForLayout(layout), [layout]);
-  const ownedSets = useMemo(() => (holdSets ? new Set(holdSets) : null), [holdSets]);
-
-  // Subtle plywood grid lines & empty T-nut holes (skipped when using a local board photo).
-  const { gridPath, tnutsPath } = useMemo(() => {
-    if (photo) return { gridPath: '', tnutsPath: '' };
-    const lines: string[] = [];
-    const gw = COLUMNS.length * cell;
-    const gh = rows * cell;
-    for (let c = 1; c < COLUMNS.length; c += 1) {
-      const x = (ox + c * cell).toFixed(2);
-      lines.push(`M${x} ${oy.toFixed(2)}V${(oy + gh).toFixed(2)}`);
-    }
-    for (let r = 1; r < rows; r += 1) {
-      const y = (oy + r * cell).toFixed(2);
-      lines.push(`M${ox.toFixed(2)} ${y}H${(ox + gw).toFixed(2)}`);
-    }
-    const occupied = new Set(layoutHolds.map((h) => h.coord));
-    const nr = Math.max(0.9, cell * 0.065);
-    const tnuts: string[] = [];
-    for (let row = 0; row < rows; row += 1) {
-      for (let col = 0; col < COLUMNS.length; col += 1) {
-        const coord = holdName({ col, row });
-        if (occupied.has(coord)) continue;
-        const x = ox + (col + 0.5) * cell;
-        const y = oy + (rows - row - 0.5) * cell;
-        tnuts.push(
-          `M${(x - nr).toFixed(2)} ${y.toFixed(2)}a${nr.toFixed(2)} ${nr.toFixed(2)} 0 1 0 ${(2 * nr).toFixed(2)} 0a${nr.toFixed(2)} ${nr.toFixed(2)} 0 1 0 ${(-2 * nr).toFixed(2)} 0Z`
-        );
-      }
-    }
-    return { gridPath: lines.join(''), tnutsPath: tnuts.join('') };
-  }, [photo, rows, cell, ox, oy, layoutHolds]);
+  const holdSetsKey = holdSetsSignature(layout, holdSets);
+  const hasProblem = Boolean(
+    holds && (holds.start.length || holds.hold.length || holds.finish.length)
+  );
+  const innerRadius = Math.max(8, radius - 10);
 
   const cellAtPoint = (x: number, y: number) => {
     const col = Math.floor((x - ox) / cell);
@@ -393,171 +593,36 @@ export const MoonBoard = memo(function MoonBoard({
       onHoldInspect(holdAt(layout, coord) ?? null);
     });
 
-  const ring = cell * 0.94;
-  const baseScale = cell / 24.5;
-  const hasProblem = chosen.size > 0;
-  const innerRadius = Math.max(8, radius - 10);
-
   const board = (
     <View pointerEvents="none" style={{ width, height }}>
-      {photo ? (
-        <Image
-          source={photo}
-          resizeMode="cover"
-          style={{
-            position: 'absolute',
-            left: ox,
-            top: oy,
-            width: COLUMNS.length * cell,
-            height: rows * cell,
-            borderRadius: innerRadius,
-          }}
-        />
-      ) : null}
-      <Svg width={width} height={height}>
-        {labels
-          ? [...COLUMNS].map((letter, col) => (
-              <SvgText
-                key={letter}
-                x={cx(col)}
-                y={15}
-                fontSize={10}
-                fontFamily={nunito(700)}
-                fill={theme.muted}
-                textAnchor="middle">
-                {letter}
-              </SvgText>
-            ))
-          : null}
-        {labels
-          ? Array.from({ length: rows }, (_, row) => (
-              <SvgText
-                key={row}
-                x={pad / 2}
-                y={cy(row) + 3.5}
-                fontSize={10}
-                fontFamily={nunito(700)}
-                fill={theme.muted}
-                textAnchor="middle">
-                {row + 1}
-              </SvgText>
-            ))
-          : null}
-
-        {!photo ? (
-          <>
-            <Rect
-              x={ox}
-              y={oy}
-              width={COLUMNS.length * cell}
-              height={rows * cell}
-              rx={innerRadius}
-              fill={panel.bg}
-            />
-            <Path
-              d={gridPath}
-              stroke={panel.grid}
-              strokeOpacity={panel.gridOpacity}
-              strokeWidth={0.75}
-            />
-            <Path d={tnutsPath} fill={panel.tnut} fillOpacity={panel.tnutOpacity} />
-            {/* Non-problem holds sit slightly quieter so the active problem pops off the wall. */}
-            {layoutHolds.map((h) => {
-              if (chosen.has(h.coord)) return null;
-              const owned = !ownedSets || ownedSets.has(h.set);
-              const opacity = !owned ? 0.16 : hasProblem ? 0.72 : 1;
-              return (
-                <HoldGlyph
-                  key={h.coord}
-                  hold={h}
-                  x={cx(h.col)}
-                  y={cy(h.row)}
-                  scale={baseScale}
-                  opacity={opacity}
-                />
-              );
-            })}
-          </>
-        ) : null}
-
-        {/* Lit LED halos glow softly behind the active problem holds and rings. */}
-        {lit
-          ? [...chosen].map(([hold, role]) => {
-              const pos = parseHold(hold, rows);
-              if (!pos) return null;
-              return (
-                <Halo
-                  key={`halo-${hold}`}
-                  cx={cx(pos.col)}
-                  cy={cy(pos.row)}
-                  r={ring * 0.74}
-                  color={WALL[role]}
-                  order={order.get(hold) ?? 0}
-                />
-              );
-            })
-          : null}
-
-        {/* Problem holds stay 100% visible inside their Start / Hold / Finish LED rings. */}
-        {[...chosen].map(([hold, role]) => {
-          const pos = parseHold(hold, rows);
-          if (!pos) return null;
-          const color = WALL[role];
-          const x = cx(pos.col);
-          const y = cy(pos.row);
-          const physical = !photo ? holdAt(layout, hold) : undefined;
-          const r = ring / 2;
-          return (
-            <G key={hold}>
-              <Circle
-                cx={x}
-                cy={y}
-                r={r}
-                fill={color}
-                fillOpacity={photo ? 0.14 : 0.11}
-                stroke={color}
-                strokeWidth={role === 'hold' ? 2.1 : 2.5}
-              />
-              {physical ? (
-                <HoldGlyph hold={physical} x={x} y={y} scale={baseScale * 1.04} opacity={1} />
-              ) : null}
-              {/* Start gets a crisp green pip on the rim so colour is never the only signal. */}
-              {role === 'start' ? (
-                <Circle
-                  cx={x + r * 0.72}
-                  cy={y + r * 0.72}
-                  r={Math.max(2.3, ring * 0.13)}
-                  fill={color}
-                  stroke={panel.bg}
-                  strokeWidth={1.1}
-                />
-              ) : null}
-              {role === 'finish' ? (
-                <Circle cx={x} cy={y} r={r + 2.8} fill="none" stroke={color} strokeWidth={1.3} />
-              ) : null}
-            </G>
-          );
-        })}
-
-        {/* Optional subtle focus ring when a climber taps a hold to inspect its type. */}
-        {inspectedCoord
-          ? (() => {
-              const pos = parseHold(inspectedCoord, rows);
-              if (!pos) return null;
-              return (
-                <Circle
-                  cx={cx(pos.col)}
-                  cy={cy(pos.row)}
-                  r={ring / 2 + 4.5}
-                  fill="none"
-                  stroke={theme.text}
-                  strokeWidth={1.6}
-                  strokeDasharray="3 2.5"
-                />
-              );
-            })()
-          : null}
-      </Svg>
+      <BoardBackdrop
+        ox={ox}
+        oy={oy}
+        cell={cell}
+        rows={rows}
+        layout={layout}
+        holdSetsKey={holdSetsKey}
+        labels={labels}
+        dark={dark}
+        dimmed={hasProblem}
+        photo={photo}
+        innerRadius={innerRadius}
+      />
+      <ProblemOverlay
+        width={width}
+        height={height}
+        ox={ox}
+        oy={oy}
+        cell={cell}
+        rows={rows}
+        layout={layout}
+        holds={holds}
+        lit={lit}
+        inspectedCoord={inspectedCoord}
+        hasPhoto={!!photo}
+        panelBg={panel.bg}
+        textColor={theme.text}
+      />
     </View>
   );
 
@@ -657,60 +722,104 @@ export const MoonBoard = memo(function MoonBoard({
 });
 
 /**
- * The mini MoonBoard, the one problem thumbnail everywhere (design/rivet/app/boards.py
- * `wall_thumb`): a Raised tile with a faint grid, the problem's holds as ink dots, start and
- * finish as small rings in the wall's LED colours. `height` sets the size; it is 0.69 as wide.
+ * The mini MoonBoard, the one problem thumbnail everywhere: matches the full board's plywood
+ * panel, real hold layout (or local board photo) and green/blue/red LED rings. `height` sets
+ * the size; it is 0.69 as wide, with square grid cells centred inside.
  */
 export const ProblemThumb = memo(function ProblemThumb({
   holds,
   rows,
+  layout: layoutProp,
+  holdSets,
   height = 64,
 }: {
   holds: ProblemHolds;
   rows: number;
+  /** Physical MoonBoard layout to draw; defaults to 'mini2020' for 12 rows, '2019' for 18. */
+  layout?: LayoutId;
+  /** Hold sets bolted on the climber's wall; missing sets are dimmed. */
+  holdSets?: number[];
   height?: number;
 }) {
-  const { theme } = useAppTheme();
+  const { dark } = useAppTheme();
+  const layout: LayoutId = layoutProp ?? (rows === 12 ? 'mini2020' : '2019');
+  const photo = BOARD_IMAGES[layout];
+  const panel = dark ? BOARD_PANEL.dark : BOARD_PANEL.light;
+  const holdSetsKey = holdSetsSignature(layout, holdSets);
+
   const width = height * 0.69;
-  const pad = height * 0.08;
-  const cw = (width - 2 * pad) / COLUMNS.length;
-  const ch = (height - 2 * pad) / rows;
-  const d = Math.max(3.2, Math.min(cw, ch) * 1.05);
-  const ring = d + 1.6;
-  const stroke = Math.max(1.2, height / 40);
+  const pad = Math.max(2, height * 0.055);
+  const cell = Math.min((width - 2 * pad) / COLUMNS.length, (height - 2 * pad) / rows);
+  const gw = COLUMNS.length * cell;
+  const gh = rows * cell;
+  const ox = (width - gw) / 2;
+  const oy = (height - gh) / 2;
+
+  const r = Math.max(2.1, cell * 0.62);
+  const stroke = Math.max(1.15, Math.min(2.1, cell * 0.42));
   const at = (hold: string) => {
     const p = parseHold(hold.trim().toUpperCase(), rows);
-    return p ? { x: pad + (p.col + 0.5) * cw, y: pad + (rows - p.row - 0.5) * ch } : null;
+    return p ? { x: ox + (p.col + 0.5) * cell, y: oy + (rows - p.row - 0.5) * cell } : null;
   };
-  const grid: string[] = [];
-  for (let c = 1; c < COLUMNS.length; c++) grid.push(`M${pad + c * cw} ${pad}V${height - pad}`);
-  for (let r = 1; r < rows; r++) grid.push(`M${pad} ${pad + r * ch}H${width - pad}`);
+
   return (
     <View
-      className="overflow-hidden bg-raised"
-      style={{ width, height, borderRadius: Math.min(10, height * 0.16) }}
+      className="overflow-hidden border border-line"
+      style={{
+        width,
+        height,
+        borderRadius: Math.min(10, height * 0.16),
+        backgroundColor: panel.bg,
+      }}
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants">
+      {photo ? (
+        <Image
+          source={photo}
+          resizeMode="cover"
+          fadeDuration={0}
+          style={{ position: 'absolute', left: ox, top: oy, width: gw, height: gh }}
+        />
+      ) : (
+        <HoldLayers
+          layout={layout}
+          holdSetsKey={holdSetsKey}
+          left={ox}
+          top={oy}
+          width={gw}
+          height={gh}
+          ownedOpacity={0.62}
+          unownedOpacity={0.14}
+        />
+      )}
       <Svg width={width} height={height}>
-        <Path d={grid.join('')} stroke={theme.text} strokeOpacity={0.08} strokeWidth={0.5} />
-        {holds.hold.map((hold) => {
-          const p = at(hold);
-          return p ? <Circle key={hold} cx={p.x} cy={p.y} r={d / 2} fill={theme.text} /> : null;
-        })}
-        {(['start', 'finish'] as const).flatMap((role) =>
+        {ROLES.flatMap((role) =>
           holds[role].map((hold) => {
             const p = at(hold);
-            return p ? (
-              <Circle
-                key={role + hold}
-                cx={p.x}
-                cy={p.y}
-                r={ring / 2}
-                fill="none"
-                stroke={WALL[role]}
-                strokeWidth={stroke}
-              />
-            ) : null;
+            if (!p) return null;
+            return (
+              <G key={role + hold}>
+                <Circle
+                  cx={p.x}
+                  cy={p.y}
+                  r={r}
+                  fill={WALL[role]}
+                  fillOpacity={0.32}
+                  stroke={WALL[role]}
+                  strokeWidth={role === 'hold' ? stroke * 0.92 : stroke * 1.1}
+                />
+                {role === 'finish' && height >= 70 ? (
+                  <Circle
+                    cx={p.x}
+                    cy={p.y}
+                    r={r + stroke * 1.1}
+                    fill="none"
+                    stroke={WALL[role]}
+                    strokeWidth={stroke * 0.55}
+                  />
+                ) : null}
+              </G>
+            );
           })
         )}
       </Svg>

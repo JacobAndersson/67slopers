@@ -67,7 +67,13 @@ export default function BoardScreen() {
     <Screen header={<TopBar />} contentClassName="gap-0">
       <LargeTitle title="MoonBoard" />
       <View className="mt-6 h-[120px] flex-row items-center gap-4 rounded-3xl border border-line bg-raised px-5">
-        <ProblemThumb holds={facts.sample} rows={facts.layout.rows} height={80} />
+        <ProblemThumb
+          holds={facts.sample}
+          rows={facts.layout.rows}
+          layout={facts.layout.id}
+          holdSets={setup.holdSets}
+          height={80}
+        />
         <View className="flex-1 gap-0.5">
           <Text className="type-title">{facts.layout.name}</Text>
           <Text className="type-sub text-muted">{`${setup.angle}°${DOT}${sets} hold sets`}</Text>

@@ -11,7 +11,7 @@ import { DOT } from '@/lib/copy';
 import { gradeLabel, type GradeScale } from '@/lib/moonboard/grades';
 import { statusLabel, type ProblemStatus } from '@/lib/moonboard/logbook';
 import { displayName } from '@/lib/moonboard/names';
-import type { Problem } from '@/lib/moonboard/types';
+import type { LayoutId, Problem } from '@/lib/moonboard/types';
 import { cn } from '@/lib/utils';
 
 /** "23.9k" above a thousand. */
@@ -48,6 +48,8 @@ export function StatusLine({ status, className }: { status?: ProblemStatus; clas
 type ProblemRowProps = {
   problem: Problem;
   rows: number;
+  layout?: LayoutId;
+  holdSets?: number[];
   scale: GradeScale;
   status?: ProblemStatus;
   /** Replaces the status line, for lists that say something else about the problem. */
@@ -68,6 +70,8 @@ type ProblemRowProps = {
 export const ProblemRow = memo(function ProblemRow({
   problem,
   rows,
+  layout,
+  holdSets,
   scale,
   status,
   detail,
@@ -105,7 +109,7 @@ export const ProblemRow = memo(function ProblemRow({
       {index !== undefined ? (
         <Text className="type-num w-[30px] text-muted">{index + 1}</Text>
       ) : null}
-      <ProblemThumb holds={problem} rows={rows} height={60} />
+      <ProblemThumb holds={problem} rows={rows} layout={layout} holdSets={holdSets} height={60} />
       <View className="ml-[17px] min-h-[88px] flex-1 flex-row items-center self-stretch border-b border-line py-2">
         <View className="flex-1 gap-[3px]">
           <Text className="type-row" numberOfLines={1}>

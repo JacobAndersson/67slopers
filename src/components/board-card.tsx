@@ -127,7 +127,13 @@ export function BoardCard({ top }: { top: boolean }) {
           <Text>Light it up</Text>
         </Button>
         <View className="-mb-0.5">
-          <ProblemThumb holds={problem} rows={rows} height={72} />
+          <ProblemThumb
+            holds={problem}
+            rows={rows}
+            layout={setup.layout}
+            holdSets={setup.holdSets}
+            height={72}
+          />
         </View>
       </View>
     </Card>

@@ -23,18 +23,20 @@ import { DOT } from '@/lib/copy';
 import { circuitProblems } from '@/lib/moonboard/circuits';
 import { displayName } from '@/lib/moonboard/names';
 import { gradeLabel, type GradeScale } from '@/lib/moonboard/grades';
-import type { Problem } from '@/lib/moonboard/types';
+import type { LayoutId, Problem } from '@/lib/moonboard/types';
 import { useClimb } from '@/lib/store/climb';
 
 type RowsProps = {
   problems: Problem[];
   rows: number;
+  layout: LayoutId;
+  holdSets: number[];
   scale: GradeScale;
   onChange: (ids: string[]) => void;
 };
 
 /** The circuit's problems as a list to drag into order, the same way builder steps move. */
-function Rows({ problems, rows, scale, onChange }: RowsProps) {
+function Rows({ problems, rows, layout, holdSets, scale, onChange }: RowsProps) {
   const screen = useScreenScroll();
   const renderItem = useCallback(
     ({ item }: { item: Problem }) => (
@@ -47,7 +49,7 @@ function Rows({ problems, rows, scale, onChange }: RowsProps) {
           className="mr-3">
           <Icon as={MinusCircleIcon} size={24} />
         </Pressable>
-        <ProblemThumb holds={item} rows={rows} height={56} />
+        <ProblemThumb holds={item} rows={rows} layout={layout} holdSets={holdSets} height={56} />
         <View className="ml-3 h-full flex-1 flex-row items-center border-b border-line">
           <View className="flex-1 gap-0.5">
             <Text className="type-row" numberOfLines={1}>
@@ -67,7 +69,7 @@ function Rows({ problems, rows, scale, onChange }: RowsProps) {
         </View>
       </View>
     ),
-    [problems, rows, scale, onChange]
+    [problems, rows, layout, holdSets, scale, onChange]
   );
   return (
     <Sortable.Grid
@@ -167,7 +169,14 @@ export default function EditCircuitScreen() {
           Empty so far. Open any problem and tap the list icon at the top to add it here.
         </Text>
       ) : (
-        <Rows problems={problems} rows={board.rows} scale={board.scale} onChange={reorder} />
+        <Rows
+          problems={problems}
+          rows={board.rows}
+          layout={board.setup.layout}
+          holdSets={board.setup.holdSets}
+          scale={board.scale}
+          onChange={reorder}
+        />
       )}
       <Button variant="outline" className="mt-4" onPress={() => router.dismissTo('/climb')}>
         <Icon as={PlusIcon} size={20} />

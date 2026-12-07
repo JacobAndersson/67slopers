@@ -98,6 +98,8 @@ export default function CircuitScreen() {
               key={problem.id}
               problem={problem}
               rows={board.rows}
+              layout={board.setup.layout}
+              holdSets={board.setup.holdSets}
               scale={board.scale}
               status={board.status.get(problem.id)}
               index={index}

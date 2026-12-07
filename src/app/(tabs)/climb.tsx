@@ -39,7 +39,7 @@ import {
 import { gradeRangeLabel } from '@/lib/moonboard/grades';
 import { autoConnect, useLights } from '@/lib/moonboard/lights';
 import { benchmarkCount, sampleProblem } from '@/lib/moonboard/problems';
-import type { Circuit, Problem } from '@/lib/moonboard/types';
+import type { Circuit, LayoutId, Problem } from '@/lib/moonboard/types';
 import { useClimb, useClimbSession } from '@/lib/store/climb';
 import { useAppTheme } from '@/lib/use-theme';
 
@@ -100,11 +100,15 @@ function CircuitCard({
   circuit,
   problems,
   rows,
+  layout,
+  holdSets,
   range,
 }: {
   circuit: Circuit;
   problems: Problem[];
   rows: number;
+  layout: LayoutId;
+  holdSets: number[];
   range: string | null;
 }) {
   const router = useRouter();
@@ -123,7 +127,14 @@ function CircuitCard({
         </Text>
         <View className="mt-[18px] flex-row gap-1.5">
           {problems.slice(0, 7).map((problem) => (
-            <ProblemThumb key={problem.id} holds={problem} rows={rows} height={40} />
+            <ProblemThumb
+              key={problem.id}
+              holds={problem}
+              rows={rows}
+              layout={layout}
+              holdSets={holdSets}
+              height={40}
+            />
           ))}
           {problems.length === 0 ? (
             <Text className="type-caption text-muted">Add problems to climb it.</Text>
@@ -407,6 +418,8 @@ export default function ClimbScreen() {
             <ProblemRow
               problem={item}
               rows={board.rows}
+              layout={board.setup.layout}
+              holdSets={board.setup.holdSets}
               scale={board.scale}
               status={board.status.get(item.id)}
               onPress={openProblem}
@@ -442,6 +455,8 @@ export default function ClimbScreen() {
                 circuit={item}
                 problems={problems}
                 rows={board.rows}
+                layout={board.setup.layout}
+                holdSets={board.setup.holdSets}
                 range={grades ? gradeRangeLabel(grades[0], grades[1], board.scale) : null}
               />
             );

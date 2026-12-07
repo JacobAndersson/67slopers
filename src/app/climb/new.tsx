@@ -153,7 +153,13 @@ export default function NewProblemScreen() {
           </View>
         }>
         <View className="flex-row items-center gap-5">
-          <ProblemThumb holds={holds} rows={board.rows} height={96} />
+          <ProblemThumb
+            holds={holds}
+            rows={board.rows}
+            layout={board.setup.layout}
+            holdSets={board.setup.holdSets}
+            height={96}
+          />
           <View className="flex-1 gap-1">
             <Text className="type-title">{plural(holdCount(holds), 'hold')}</Text>
             <Text className="type-sub text-muted">

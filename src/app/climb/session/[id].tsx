@@ -153,6 +153,8 @@ export default function BoardSessionScreen() {
               key={entry.id}
               problem={problem}
               rows={rows}
+              layout={where.layout}
+              holdSets={onThisBoard ? setup.holdSets : undefined}
               scale={scale}
               right={entryLabel(entry)}
               onPress={
