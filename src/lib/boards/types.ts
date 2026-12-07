@@ -31,17 +31,50 @@ export type BoardManifest = {
   holds: HoldManifest[];
 };
 
+export type HoldDiagramKind = 'jug' | 'sloper' | 'edge' | 'pocket' | 'mono';
+
+export type HoldDiagram = {
+  id: string;
+  /** Primary silhouette path (also used for the active solid highlight). */
+  d: string;
+  kind: HoldDiagramKind;
+  /** True for sculpted top-crown holds (row 1 jugs and slopers). */
+  top?: boolean;
+  /** Sloper angle in degrees (e.g. 20, 25, 35, 45) for steepness shading. */
+  angle?: number;
+  /** Hold depth in mm for subtle cavity shading on pockets and edges. */
+  depth?: number;
+  /** Curved dome sloper (e.g. Metolius round sloper) vs planar bevel sloper. */
+  round?: boolean;
+  /** Inner sculpted bucket/recess shadow path (corner & top jugs). */
+  scoop?: string;
+  /** Front rollover lip shadow crease path. */
+  lip?: string;
+  /** Top-lit specular crest highlight path. */
+  crest?: string;
+  /** Angled side bevel transition facet (e.g. Beastmaker stepped slopers). */
+  facet?: string;
+  /** Subtle extra fill for shaped-top rails. */
+  faint?: boolean;
+};
+
 /**
- * A hangboard as a diagram (scripts/gen-board-diagrams.mjs): every path is in board millimetres,
- * viewBox 0 0 width height.
+ * A hangboard as a 3D-shaded architectural diagram (scripts/gen-board-diagrams.mjs): every path
+ * is in board millimetres, viewBox 0 0 width height.
  */
 export type BoardDiagram = {
   width: number;
   height: number;
-  /** The board's silhouette. */
+  /** The board's outer silhouette. */
   plate: string;
-  /** The lower tier's step, a hairline across the board. */
+  /** Lower-tier stepped region below the ledge, when the board has a lower tier. */
+  lowerFace?: string;
+  /** Curved or straight crease along the lower-tier step. */
+  ledgePath?: string;
+  /** Subtle top-edge highlight curve along the board's crown. */
+  topRim?: string;
+  /** Legacy straight ledge fallback. */
   ledge: { x: number; y: number; w: number } | null;
-  /** One shape per hold; `faint` rails sit on a shaped top and get a whisper of fill. */
-  holds: { id: string; d: string; faint?: boolean }[];
+  /** One sculpted shape per hold. */
+  holds: HoldDiagram[];
 };
