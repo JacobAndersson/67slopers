@@ -9,11 +9,19 @@ import { SkipForwardIcon } from 'phosphor-react-native/src/icons/SkipForward';
 import { SlidersHorizontalIcon } from 'phosphor-react-native/src/icons/SlidersHorizontal';
 import { XIcon } from 'phosphor-react-native/src/icons/X';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
+import {
+  AccessibilityInfo,
+  AppState,
+  Pressable,
+  ScrollView,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import Animated, {
+  cancelAnimation,
+  Easing,
   LayoutAnimationConfig,
   ReduceMotion,
-  runOnJS,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
@@ -21,6 +29,7 @@ import Animated, {
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { HangboardDiagram } from '@/components/hangboard-diagram';
@@ -55,6 +64,7 @@ import { PALETTE, SESSION } from '@/lib/theme';
 import { gripCue } from '@/lib/timer/grip-cue';
 import { sessionFromCheckpoint, type ActiveRun } from '@/lib/timer/checkpoint';
 import { countShape, countSize, countText, runShapes, shapeOf } from '@/lib/timer/count';
+import * as engine from '@/lib/timer/engine';
 import type { Interval } from '@/lib/timer/intervals';
 import { intervalWord, nextUp, spokenDuration } from '@/lib/timer/next-up';
 import { useCues } from '@/lib/timer/useCues';
@@ -68,9 +78,6 @@ import { workoutFacts } from '@/lib/workout-summary';
 const GROUND_MS = 250;
 /** How much of the fill stays while paused. */
 const PAUSED_FILL = 0.35;
-
-/** The display tick; the rising fill glides between ticks over the same span. */
-const FILL_STEP_MS = 100;
 /** The quiet beat on Night between the timer stopping and the summary. */
 /**
  * Done: the three bars step up, then the word lifts in as the third lands (WORDS_AT), and the
@@ -218,7 +225,7 @@ function FadingGround({ color, onDone }: { color: string; onDone: () => void }) 
         0,
         { duration: GROUND_MS, easing: EASE_OUT, reduceMotion: ReduceMotion.System },
         (finished) => {
-          if (finished) runOnJS(onDone)();
+          if (finished) scheduleOnRN(onDone);
         }
       )
     );
@@ -228,6 +235,96 @@ function FadingGround({ color, onDone }: { color: string; onDone: () => void }) 
     <Animated.View
       pointerEvents="none"
       style={[{ position: 'absolute', inset: 0, backgroundColor: color }, style]}
+    />
+  );
+}
+
+/**
+ * The interval rising from the bottom in the deeper step of the phase colour, with a 3 pt edge
+ * on top. Runs as one continuous GPU-composited `translateY` animation on the UI thread (60/120
+ * fps) with zero Yoga layout passes and zero JS ticks during the interval.
+ */
+function IntervalFill({
+  engineState,
+  rootHeight,
+  elapsedColor,
+  edgeColor,
+}: {
+  engineState: engine.EngineState;
+  rootHeight: number;
+  elapsedColor: string;
+  edgeColor: string;
+}) {
+  const running = engineState.status === 'running';
+  const paused = engineState.status === 'paused';
+  const progress = useSharedValue(
+    paused && engineState.pausedAt !== null ? engine.progress(engineState, engineState.pausedAt) : 0
+  );
+  const opacity = useSharedValue(running ? 1 : paused ? PAUSED_FILL : 0);
+  const heightSv = useSharedValue(rootHeight);
+  const [foregroundCount, setForegroundCount] = useState(0);
+
+  useEffect(() => {
+    heightSv.set(rootHeight);
+  }, [rootHeight, heightSv]);
+
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (next) => {
+      if (next === 'active') setForegroundCount((n) => n + 1);
+    });
+    return () => sub.remove();
+  }, []);
+
+  const { status, index, phaseStartedAt, pausedTotal, pausedAt } = engineState;
+  const durationMs = engine.current(engineState).seconds * 1000;
+
+  useEffect(() => {
+    const now = performance.now();
+    cancelAnimation(progress);
+    if (status === 'running') {
+      const currentProgress = engine.progress(engineState, now);
+      const remainingMs = Math.max(0, durationMs - engine.elapsedMs(engineState, now));
+      progress.set(currentProgress);
+      progress.set(
+        withTiming(1, {
+          duration: remainingMs,
+          easing: Easing.linear,
+          reduceMotion: ReduceMotion.Never,
+        })
+      );
+      opacity.set(withTiming(1, { duration: GROUND_MS, easing: EASE_OUT }));
+    } else if (status === 'paused') {
+      progress.set(engine.progress(engineState, now));
+      opacity.set(withTiming(PAUSED_FILL, { duration: GROUND_MS, easing: EASE_OUT }));
+    } else {
+      progress.set(0);
+      opacity.set(withTiming(0, { duration: GROUND_MS, easing: EASE_OUT }));
+    }
+    // Engine timing is fully determined by these fields; resync on foreground return too.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status, index, phaseStartedAt, pausedTotal, pausedAt, durationMs, foregroundCount]);
+
+  const style = useAnimatedStyle(() => ({
+    opacity: opacity.get(),
+    transform: [{ translateY: (1 - progress.get()) * heightSv.get() }],
+  }));
+
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={[
+        {
+          position: 'absolute',
+          left: 0,
+          right: 0,
+          top: 0,
+          height: rootHeight,
+          backgroundColor: elapsedColor,
+          borderTopWidth: 3,
+          borderTopColor: edgeColor,
+        },
+        style,
+      ]}
     />
   );
 }
@@ -566,10 +663,8 @@ export function Runner({
     action();
   };
 
-  // The interval rises from the bottom, linearly with time, with a 3 pt edge on top, all the way
-  // to the top of the screen, so a full fill means the interval is over. Each interval mounts its
-  // own fill, so a new one starts empty instead of sliding down from the last one's level.
-  const fillHeight = (idle || finished ? 0 : timer.progress) * rootHeight;
+  // Each interval mounts its own UI-thread fill so a new one starts cleanly at the bottom
+  // instead of sliding down from the previous interval's top.
 
   // Screen readers hear each new phase once, on both platforms; never the countdown itself.
   useEffect(() => {
@@ -720,28 +815,13 @@ export function Runner({
         {fade ? (
           <FadingGround key={`fade-${fade.id}`} color={fade.color} onDone={() => setFade(null)} />
         ) : null}
-        {/* The interval rising from the bottom in the deeper step of the same colour. */}
-        <Animated.View
+        {/* The interval rising from the bottom on the UI thread at native 60/120 fps. */}
+        <IntervalFill
           key={`fill-${index}`}
-          pointerEvents="none"
-          style={{
-            position: 'absolute',
-            left: 0,
-            right: 0,
-            bottom: 0,
-            height: fillHeight,
-            backgroundColor: SESSION[state].elapsed,
-            borderTopWidth: 3,
-            borderTopColor: SESSION[state].edge,
-            // Paused keeps the phase's ground and freezes the fill where it stopped, washed
-            // out, so the screen stays one colour and still reads as stopped; Resume brings
-            // it back to full at the same level.
-            opacity: running ? 1 : paused ? PAUSED_FILL : 0,
-            // Linear between the timer's 100 ms ticks, so the level rises continuously.
-            transitionProperty: running ? ['height', 'opacity'] : 'opacity',
-            transitionDuration: running ? [FILL_STEP_MS, GROUND_MS] : GROUND_MS,
-            transitionTimingFunction: running ? ['linear', CSS_EASE_OUT] : CSS_EASE_OUT,
-          }}
+          engineState={timer.engineState}
+          rootHeight={rootHeight}
+          elapsedColor={SESSION[state].elapsed}
+          edgeColor={SESSION[state].edge}
         />
 
         <View className="flex-1">

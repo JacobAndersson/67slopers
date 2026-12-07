@@ -1,17 +1,19 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
 import type { WorkoutTimings } from '../store/types';
 import * as engine from './engine';
 import { expandWorkout } from './intervals';
 
-const TICK_MS = 100;
+/** Small cushion past the integer second boundary so timers never wake a millisecond early. */
+const BOUNDARY_CUSHION_MS = 4;
 const now = () => performance.now();
 
 /**
- * Drives the pure engine from a 100 ms display tick. All timing comes from the monotonic
- * clock, so the tick rate only affects how often the screen refreshes. `resumeFrom` picks up
- * a run from its checkpoint, paused where it stood.
+ * Drives the pure engine from exact second-boundary timeouts rather than a 10 Hz poll. All timing
+ * comes from the monotonic clock, and continuous UI motion (the rising interval fill) runs on the
+ * UI thread, so React only re-renders when the displayed second or interval actually changes.
+ * `resumeFrom` picks up a run from its checkpoint, paused where it stood.
  */
 export function useTimer(timings: WorkoutTimings, resumeFrom?: engine.RunPosition) {
   const intervals = useMemo(() => expandWorkout(timings), [timings]);
@@ -21,6 +23,10 @@ export function useTimer(timings: WorkoutTimings, resumeFrom?: engine.RunPositio
       : engine.createEngine(intervals, now())
   );
   const [clock, setClock] = useState(now);
+  const stateRef = useRef(state);
+  useEffect(() => {
+    stateRef.current = state;
+  }, [state]);
   // Recorded results change with engine state, not with the display clock.
   const results = useMemo(
     () => ({ completedSets: engine.completedSets(state), hangResults: engine.hangResults(state) }),
@@ -29,24 +35,44 @@ export function useTimer(timings: WorkoutTimings, resumeFrom?: engine.RunPositio
 
   useEffect(() => {
     if (state.status !== 'running') return;
+    let timeoutId: ReturnType<typeof setTimeout> | null = null;
+
+    const schedule = (s: engine.EngineState) => {
+      if (s.status !== 'running') return;
+      const t = now();
+      const durationMs = engine.current(s).seconds * 1000;
+      const remainingMs = Math.max(0, durationMs - engine.elapsedMs(s, t));
+      const nextStepMs = remainingMs <= 0 ? 0 : Math.ceil(((remainingMs - 1) % 1000) + 1);
+      timeoutId = setTimeout(advance, nextStepMs + BOUNDARY_CUSHION_MS);
+    };
+
     const advance = () => {
       const t = now();
-      setState((s) => engine.tick(s, t));
+      const next = engine.tick(stateRef.current, t);
+      stateRef.current = next;
+      setState(next);
       setClock(t);
+      schedule(next);
     };
-    const id = setInterval(advance, TICK_MS);
+
+    schedule(stateRef.current);
     const sub = AppState.addEventListener('change', (next) => {
-      if (next === 'active') advance();
+      if (next === 'active') {
+        if (timeoutId) clearTimeout(timeoutId);
+        advance();
+      }
     });
     return () => {
-      clearInterval(id);
+      if (timeoutId) clearTimeout(timeoutId);
       sub.remove();
     };
-  }, [state.status]);
+  }, [state.status, state.index, state.phaseStartedAt, state.pausedTotal]);
 
   const act = useCallback((fn: (s: engine.EngineState, t: number) => engine.EngineState) => {
     const t = now();
-    setState((s) => fn(s, t));
+    const next = fn(stateRef.current, t);
+    stateRef.current = next;
+    setState(next);
     setClock(t);
   }, []);
 

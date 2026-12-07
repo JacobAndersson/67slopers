@@ -11,6 +11,7 @@
       "icon": "./assets/expo.icon",
       "bundleIdentifier": "com.sloppyslopers.app",
       "infoPlist": {
+        "CADisableMinimumFrameDurationOnPhone": true,
         "UIFileSharingEnabled": true,
         "LSSupportsOpeningDocumentsInPlace": true
       }
