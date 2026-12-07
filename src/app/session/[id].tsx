@@ -9,6 +9,7 @@ import { ConfirmSheet } from '@/components/confirm-sheet';
 import { FeelPicker } from '@/components/feel';
 import { Field } from '@/components/field';
 import { IconButton } from '@/components/icon-button';
+import { LoadPicker } from '@/components/load-picker';
 import { Progress } from '@/components/data-bars';
 import { MetricGrid } from '@/components/metric-grid';
 import { MissingScreen } from '@/components/missing-screen';
@@ -20,10 +21,11 @@ import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
 import { DOT } from '@/lib/copy';
 import { formatClock, formatShortDate, formatTime } from '@/lib/dates';
+import { formatLoad, formatWeight, lastBodyweight } from '@/lib/load';
 import { CASCADE_MS } from '@/lib/motion';
 import { sessionVerdict, setResults } from '@/lib/session-sets';
 import { useStore } from '@/lib/store/store';
-import type { Session } from '@/lib/store/types';
+import type { Session, WeightUnit } from '@/lib/store/types';
 import { hangOutcomes } from '@/lib/workout-summary';
 import { sameTimings } from '@/lib/workout-steps';
 
@@ -39,7 +41,9 @@ function when(iso: string) {
 export default function SessionScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
-  const session = useStore((s) => s.sessions.find((x) => x.id === id));
+  const sessions = useStore((s) => s.sessions);
+  const session = sessions.find((x) => x.id === id);
+  const weightUnit = useStore((s) => s.settings.weightUnit);
   const hydrated = useStore((s) => s.hydrated);
   const workout = useStore((s) => s.workouts.find((w) => w.id === session?.workoutId));
   const setDraft = useStore((s) => s.setDraft);
@@ -117,7 +121,7 @@ export default function SessionScreen() {
         {sessionVerdict(session.completed, session.totalSets)}
       </Text>
 
-      <Facts session={session} />
+      <Facts session={session} unit={weightUnit} />
 
       {session.hangs ? (
         <>
@@ -125,6 +129,18 @@ export default function SessionScreen() {
           <HangsAsDone session={session} />
         </>
       ) : null}
+
+      <Text className="type-body-b mt-8">Load</Text>
+      <View className="mt-3">
+        <LoadPicker
+          value={session.load}
+          onChange={(load) => updateSession(session.id, { load })}
+          bodyweight={session.bodyweight}
+          onBodyweightChange={(bodyweight) => updateSession(session.id, { bodyweight })}
+          suggestedBodyweight={lastBodyweight(sessions, session.id)}
+          unit={weightUnit}
+        />
+      </View>
 
       <Text className="type-body-b mt-8">How did it feel?</Text>
       <View className="mt-3">
@@ -166,7 +182,7 @@ export default function SessionScreen() {
 }
 
 /** Time, sets, time hanging and full hangs in a 2 × 2 card with hairlines between. */
-function Facts({ session }: { session: Session }) {
+function Facts({ session, unit }: { session: Session; unit: WeightUnit }) {
   const seconds = (Date.parse(session.completedAt) - Date.parse(session.startedAt)) / 1000;
   const outcomes = session.hangs ? hangOutcomes(session.snapshot, session.hangs) : undefined;
   const cells: [string, string][] = [
@@ -176,6 +192,14 @@ function Facts({ session }: { session: Session }) {
       ? ([
           ['Time hanging', formatClock(session.hangs.reduce((n, h) => n + h.actual, 0))],
           ['Full hangs', `${outcomes.done} of ${outcomes.planned}`],
+        ] as [string, string][])
+      : []),
+    ...(session.load
+      ? ([
+          ['Load', formatLoad(session.load, unit)],
+          ...(session.bodyweight
+            ? ([['Bodyweight', formatWeight(session.bodyweight, unit)]] as [string, string][])
+            : []),
         ] as [string, string][])
       : []),
   ];

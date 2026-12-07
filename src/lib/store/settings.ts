@@ -7,9 +7,12 @@ export function normalizeSettings(value: unknown): Settings {
     sound: typeof record.sound === 'boolean' ? record.sound : DEFAULT_SETTINGS.sound,
     vibration:
       typeof record.vibration === 'boolean' ? record.vibration : DEFAULT_SETTINGS.vibration,
+    countdown:
+      typeof record.countdown === 'boolean' ? record.countdown : DEFAULT_SETTINGS.countdown,
     appearance:
       record.appearance === 'light' || record.appearance === 'dark'
         ? record.appearance
         : DEFAULT_SETTINGS.appearance,
+    weightUnit: record.weightUnit === 'lb' ? 'lb' : DEFAULT_SETTINGS.weightUnit,
   };
 }

@@ -1,8 +1,10 @@
 import Constants from 'expo-constants';
 import { useRouter } from 'expo-router';
 import { CameraIcon } from 'phosphor-react-native/src/icons/Camera';
+import { DownloadSimpleIcon } from 'phosphor-react-native/src/icons/DownloadSimple';
 import { LightbulbFilamentIcon } from 'phosphor-react-native/src/icons/LightbulbFilament';
 import { SpeakerHighIcon } from 'phosphor-react-native/src/icons/SpeakerHigh';
+import { TimerIcon } from 'phosphor-react-native/src/icons/Timer';
 import { VibrateIcon } from 'phosphor-react-native/src/icons/Vibrate';
 import { Platform, View } from 'react-native';
 
@@ -18,7 +20,7 @@ import { getLayout } from '@/lib/moonboard/boards';
 import { useLights } from '@/lib/moonboard/lights';
 import { useClimb } from '@/lib/store/climb';
 import { useStore } from '@/lib/store/store';
-import type { AppearancePreference } from '@/lib/store/types';
+import type { AppearancePreference, WeightUnit } from '@/lib/store/types';
 import { useAppTheme } from '@/lib/use-theme';
 
 /**
@@ -90,6 +92,7 @@ export default function SettingsScreen() {
         <SettingRow
           icon={SpeakerHighIcon}
           title="Sound cues"
+          description="Distinct tones for hang, rest and done"
           checked={settings.sound}
           onCheckedChange={(sound) => setSettings({ sound })}
         />
@@ -98,6 +101,13 @@ export default function SettingsScreen() {
           title="Vibration"
           checked={settings.vibration}
           onCheckedChange={(vibration) => setSettings({ vibration })}
+        />
+        <SettingRow
+          icon={TimerIcon}
+          title="3-2-1 countdown"
+          description="Soft ticks before each hang"
+          checked={settings.countdown}
+          onCheckedChange={(countdown) => setSettings({ countdown })}
         />
       </SettingGroup>
 
@@ -115,6 +125,28 @@ export default function SettingsScreen() {
             onChange={setScale}
           />
         </View>
+        <View className={large ? 'gap-3 py-4' : 'min-h-20 flex-row items-center gap-4'}>
+          <Text className={large ? 'type-body-b' : 'type-body-b w-[72px]'}>Weight</Text>
+          <Segmented
+            className={large ? undefined : 'flex-1'}
+            accessibilityLabel="Weight unit"
+            options={[
+              { value: 'kg', label: 'kg' },
+              { value: 'lb', label: 'lb' },
+            ]}
+            value={settings.weightUnit}
+            onChange={(weightUnit: WeightUnit) => setSettings({ weightUnit })}
+          />
+        </View>
+      </SettingGroup>
+
+      <SettingGroup title="Data">
+        <SettingRow
+          icon={DownloadSimpleIcon}
+          title="Backup & export"
+          description="Save a local backup, restore, or export CSV"
+          onPress={() => router.push('/backup')}
+        />
       </SettingGroup>
 
       {Platform.OS === 'web' ? null : (

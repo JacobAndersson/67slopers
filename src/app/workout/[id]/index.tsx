@@ -5,7 +5,7 @@ import { QrCodeIcon } from 'phosphor-react-native/src/icons/QrCode';
 import { useMemo } from 'react';
 import { View } from 'react-native';
 
-import { Card } from '@/components/card';
+import { Card, ListRow } from '@/components/card';
 import { WorkoutTimeline } from '@/components/data-bars';
 import { HangboardDiagram } from '@/components/hangboard-diagram';
 import { MetricGrid } from '@/components/metric-grid';
@@ -14,6 +14,7 @@ import { Screen } from '@/components/screen';
 import { Label, LargeTitle, SectionHeader } from '@/components/section-header';
 import { StepList, StepListBoardProvider } from '@/components/step-list';
 import { TopBar } from '@/components/top-bar';
+import { HangboardIcon } from '@/components/training-icons';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
@@ -21,10 +22,10 @@ import { firstGrip } from '@/lib/workout-grip';
 import { getBoard } from '@/lib/boards';
 import { DOT, LABEL_DOT, shortDay } from '@/lib/copy';
 import { formatClock } from '@/lib/dates';
+import { formatLoad, sessionsForWorkout } from '@/lib/load';
 import { mark } from '@/lib/perf';
-import { lastSessionForWorkout } from '@/lib/store/selectors';
 import { useStore } from '@/lib/store/store';
-import type { Feel } from '@/lib/store/types';
+import { FEEL_LABELS, type Feel } from '@/lib/store/types';
 import { holdsInWorkout, withIds } from '@/lib/workout-steps';
 import { workoutFacts } from '@/lib/workout-summary';
 import { workoutShape } from '@/lib/workout-shape';
@@ -41,11 +42,10 @@ export default function WorkoutOverviewScreen() {
   const router = useRouter();
   const workout = useStore((s) => s.workouts.find((w) => w.id === id));
   const sessions = useStore((s) => s.sessions);
+  const weightUnit = useStore((s) => s.settings.weightUnit);
   const duplicateWorkout = useStore((s) => s.duplicateWorkout);
-  const last = useMemo(
-    () => (id ? lastSessionForWorkout(sessions, id) : undefined),
-    [sessions, id]
-  );
+  const history = useMemo(() => (id ? sessionsForWorkout(sessions, id, 5) : []), [sessions, id]);
+  const last = history[0];
   const steps = useMemo(() => (workout ? withIds(workout.steps) : []), [workout]);
   const facts = useMemo(() => (workout ? workoutFacts(workout) : null), [workout]);
   const shape = useMemo(() => (workout ? workoutShape(workout) : []), [workout]);
@@ -143,16 +143,41 @@ export default function WorkoutOverviewScreen() {
         </Button>
       </View>
 
-      <Text className="type-sub mt-6 text-muted">
-        {last
-          ? `Last done ${shortDay(last.completedAt).toLowerCase()}${DOT}${last.completedSets}/${last.totalSets} sets`
-          : 'Not done yet'}
-      </Text>
-      {last?.feel ? (
-        <View className="mt-2.5 h-9 justify-center self-start rounded-full bg-raised px-4">
-          <Text className="text-sm font-bold">{FELT[last.feel]}</Text>
-        </View>
-      ) : null}
+      <SectionHeader title="History" className="mt-8" />
+      {history.length === 0 ? (
+        <Text className="type-sub mt-2 text-muted">Not done yet</Text>
+      ) : (
+        <>
+          <Text className="type-sub mt-1.5 text-muted">
+            {[
+              `Last done ${shortDay(last.completedAt).toLowerCase()}`,
+              ...(last.load ? [formatLoad(last.load, weightUnit)] : []),
+              `${last.completedSets}/${last.totalSets} sets`,
+            ].join(DOT)}
+          </Text>
+          {last.feel ? (
+            <View className="mt-2.5 h-9 justify-center self-start rounded-full bg-raised px-4">
+              <Text className="text-sm font-bold">{FELT[last.feel]}</Text>
+            </View>
+          ) : null}
+          <View className="mt-4 gap-2">
+            {history.map((run) => (
+              <ListRow
+                key={run.id}
+                icon={HangboardIcon}
+                title={shortDay(run.completedAt)}
+                sub={[
+                  ...(run.load ? [formatLoad(run.load, weightUnit)] : []),
+                  `${run.completedSets}/${run.totalSets} sets`,
+                  ...(run.feel ? [FEEL_LABELS[run.feel]] : []),
+                ].join(DOT)}
+                chevron
+                onPress={() => router.push(`/session/${run.id}`)}
+              />
+            ))}
+          </View>
+        </>
+      )}
     </Screen>
   );
 }

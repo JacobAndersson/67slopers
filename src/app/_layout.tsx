@@ -77,6 +77,7 @@ export default function RootLayout() {
               <Stack.Screen name="sessions" options={{ title: 'Sessions' }} />
               <Stack.Screen name="presets" options={{ title: 'Classic workouts' }} />
               <Stack.Screen name="board-setup" options={{ title: 'Your hangboard' }} />
+              <Stack.Screen name="backup" options={{ title: 'Backup & export' }} />
               <Stack.Screen name="workout/new" options={{ title: 'New workout' }} />
               <Stack.Screen name="workout/[id]/index" options={{ title: '' }} />
               <Stack.Screen name="workout/[id]/edit" options={{ title: 'Edit workout' }} />

@@ -58,6 +58,12 @@ export const FEEL_LABELS: Record<Feel, string> = {
   strong: 'Strong',
 };
 
+/** Weight unit for added load and bodyweight. */
+export type WeightUnit = 'kg' | 'lb';
+
+/** Added weight (> 0), assistance (< 0), or bodyweight (0), in the unit it was entered in. */
+export type Load = { value: number; unit: WeightUnit };
+
 /** One hang as it was done: planned seconds, and seconds actually hung (less when skipped). */
 export type HangResult = { planned: number; actual: number };
 
@@ -76,6 +82,10 @@ export type Session = {
   completed: boolean;
   /** Every hang started, in order. Absent on sessions recorded before this was tracked. */
   hangs?: HangResult[];
+  /** Optional added weight (+) or assistance (−); 0 means bodyweight. */
+  load?: Load;
+  /** Optional bodyweight recorded with the session so historical comparisons stay accurate. */
+  bodyweight?: Load;
   feel?: Feel;
   note?: string;
 };
@@ -83,17 +93,22 @@ export type Session = {
 /** Device appearance preference; system follows the phone or browser. */
 export type AppearancePreference = 'system' | 'light' | 'dark';
 
-/** Timer cues and appearance, remembered across workouts. */
+/** Timer cues, units and appearance, remembered across workouts. */
 export type Settings = {
   sound: boolean;
   vibration: boolean;
+  /** Play soft 3-2-1 countdown ticks before each hang starts. */
+  countdown: boolean;
   appearance: AppearancePreference;
+  weightUnit: WeightUnit;
 };
 
 export const DEFAULT_SETTINGS: Settings = {
   sound: true,
   vibration: true,
+  countdown: false,
   appearance: 'system',
+  weightUnit: 'kg',
 };
 
 /** Timings to run without saving them first. Lives in memory only. */

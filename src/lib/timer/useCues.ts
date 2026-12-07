@@ -3,7 +3,7 @@ import { AppState } from 'react-native';
 
 import type { Settings } from '../store/types';
 import { createCuePlayer } from './cue-player';
-import { boundaryIn, cueFor } from './cues';
+import { boundaryIn, countdownTicksIn, cueFor } from './cues';
 import * as engine from './engine';
 
 const now = () => performance.now();
@@ -23,6 +23,7 @@ export function useCues(state: engine.EngineState, settings: Settings) {
   const latestSettings = useRef(settings);
   const latestState = useRef(state);
   const firedFrom = useRef<string | null>(null);
+  const firedTicks = useRef<Set<string>>(new Set());
   const prevState = useRef(state);
   const [appActive, setAppActive] = useState(AppState.currentState === 'active');
 
@@ -93,4 +94,28 @@ export function useCues(state: engine.EngineState, settings: Settings) {
     // The engine state is derived from exactly these fields for scheduling purposes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [status, index, phaseStartedAt, pausedTotal, appActive]);
+
+  // Optional 3-2-1 countdown ticks during prep/rest intervals leading into a hang.
+  useEffect(() => {
+    if (!appActive || AppState.currentState !== 'active' || !settings.countdown) return;
+    const ticks = countdownTicksIn(state, now());
+    if (ticks.length === 0) return;
+    const scheduledIndex = index;
+    const ids = ticks.map(({ second, delayMs }) => {
+      const tickKey = `${index}:${phaseStartedAt}:${second}`;
+      return setTimeout(() => {
+        if (AppState.currentState !== 'active') return;
+        if (!latestSettings.current.countdown) return;
+        if (latestState.current.status !== 'running') return;
+        if (latestState.current.index !== scheduledIndex) return;
+        if (firedTicks.current.has(tickKey)) return;
+        firedTicks.current.add(tickKey);
+        player.current?.play('tick', latestSettings.current);
+      }, delayMs);
+    });
+    return () => {
+      for (const id of ids) clearTimeout(id);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status, index, phaseStartedAt, pausedTotal, appActive, settings.countdown]);
 }

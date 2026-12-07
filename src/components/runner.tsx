@@ -37,6 +37,7 @@ import { ConfirmSheet } from '@/components/confirm-sheet';
 import { SetBars } from '@/components/data-bars';
 import { FeelPicker } from '@/components/feel';
 import { Field } from '@/components/field';
+import { LoadPicker } from '@/components/load-picker';
 import { PitchMark } from '@/components/rivet-mark';
 import { ScalePressable } from '@/components/scale-pressable';
 import { TimerCount } from '@/components/timer-count';
@@ -49,6 +50,12 @@ import { countWord, DOT, plural } from '@/lib/copy';
 import { sessionVerdict } from '@/lib/session-sets';
 import { formatClock } from '@/lib/dates';
 import {
+  lastBodyweight,
+  lastLoadForWorkout,
+  previousRunSummary,
+  previousSessionForWorkout,
+} from '@/lib/load';
+import {
   CSS_EASE_OUT,
   EASE_OUT,
   fadeIn,
@@ -59,7 +66,7 @@ import {
 } from '@/lib/motion';
 import { measure } from '@/lib/perf';
 import { useStore } from '@/lib/store/store';
-import type { Feel, WorkoutTimings } from '@/lib/store/types';
+import type { Feel, Load, WorkoutTimings } from '@/lib/store/types';
 import { PALETTE, SESSION } from '@/lib/theme';
 import { gripCue } from '@/lib/timer/grip-cue';
 import { sessionFromCheckpoint, type ActiveRun } from '@/lib/timer/checkpoint';
@@ -450,6 +457,18 @@ export function Runner({
     }
   }, [idle]);
   const [feel, setFeel] = useState<Feel | undefined>();
+  // Snapshot prior history once on mount: the runner never subscribes to `sessions` while timing,
+  // and `previousRun` stays pointed at the session before this one even after `addSession` writes.
+  const [previousRun] = useState(() =>
+    previousSessionForWorkout(useStore.getState().sessions, workoutId)
+  );
+  const [rememberedLoad] = useState(() =>
+    lastLoadForWorkout(useStore.getState().sessions, workoutId)
+  );
+  const [suggestedBw] = useState(() => lastBodyweight(useStore.getState().sessions));
+  const [load, setLoad] = useState<Load | undefined>(rememberedLoad);
+  const [loadTouched, setLoadTouched] = useState(false);
+  const [bodyweight, setBodyweight] = useState<Load | undefined>(undefined);
   const [saveName, setSaveName] = useState(saveNameDefault);
   const [note, setNote] = useState('');
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -536,6 +555,7 @@ export function Runner({
       totalSets,
       completed: status === 'done' && completedSets === totalSets,
       hangs: hangResults,
+      ...(rememberedLoad ? { load: rememberedLoad } : {}),
     }).id;
   }, [
     finished,
@@ -549,12 +569,22 @@ export function Runner({
     totalSets,
     status,
     hangResults,
+    rememberedLoad,
   ]);
 
   const grade = (next: Feel) => {
     const value = feel === next ? undefined : next;
     setFeel(value);
     if (sessionId.current) updateSession(sessionId.current, { feel: value });
+  };
+  const changeLoad = (next: Load | undefined) => {
+    setLoad(next);
+    setLoadTouched(true);
+    if (sessionId.current) updateSession(sessionId.current, { load: next });
+  };
+  const changeBodyweight = (next: Load | undefined) => {
+    setBodyweight(next);
+    if (sessionId.current) updateSession(sessionId.current, { bodyweight: next });
   };
 
   const finish = () => {
@@ -747,17 +777,34 @@ export function Runner({
                 Session saved
               </Text>
               <Text className="type-body mt-2 text-[20px] leading-[27px] text-muted">{sub}</Text>
+              {previousRunSummary(previousRun, settings.weightUnit) ? (
+                <Text className="type-sub mt-2 text-muted">
+                  {previousRunSummary(previousRun, settings.weightUnit)}
+                </Text>
+              ) : null}
             </Animated.View>
             <Animated.View entering={summaryEnter(1, reducedMotion)} className="mt-6 gap-3">
               <Text className="type-body-b">How did it feel?</Text>
               <FeelPicker value={feel} onChange={grade} />
             </Animated.View>
-            <Animated.View entering={summaryEnter(2, reducedMotion)} className="mt-6">
+            <Animated.View entering={summaryEnter(2, reducedMotion)} className="mt-6 gap-2.5">
+              <Text className="type-body-b">Load</Text>
+              <LoadPicker
+                value={load}
+                onChange={changeLoad}
+                bodyweight={bodyweight}
+                onBodyweightChange={changeBodyweight}
+                suggestedBodyweight={suggestedBw}
+                unit={settings.weightUnit}
+                hint={!loadTouched && rememberedLoad ? 'Remembered from last time' : undefined}
+              />
+            </Animated.View>
+            <Animated.View entering={summaryEnter(3, reducedMotion)} className="mt-6">
               <FactRow label="Time" value={formatClock(timer.elapsedSeconds)} />
               <FactRow label="Time hanging" value={formatClock(hung)} />
               <FactRow label="Full hangs" value={`${full} of ${facts.hangs}`} />
             </Animated.View>
-            <Animated.View entering={summaryEnter(3, reducedMotion)} className="mt-6 gap-1.5">
+            <Animated.View entering={summaryEnter(4, reducedMotion)} className="mt-6 gap-1.5">
               <Text className="type-body-b">Note</Text>
               <Field
                 value={note}
@@ -771,7 +818,7 @@ export function Runner({
               />
             </Animated.View>
             {isDraft ? (
-              <Animated.View entering={summaryEnter(4, reducedMotion)} className="mt-6 gap-1.5">
+              <Animated.View entering={summaryEnter(5, reducedMotion)} className="mt-6 gap-1.5">
                 <Text className="type-body-b">Keep this workout?</Text>
                 <Field
                   value={saveName}

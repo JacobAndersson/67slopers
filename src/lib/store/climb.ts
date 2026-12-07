@@ -61,6 +61,17 @@ type ClimbState = {
   updateCircuit: (id: string, patch: Partial<Pick<Circuit, 'name' | 'problemIds'>>) => void;
   deleteCircuit: (id: string) => void;
   toggleSaved: (problemId: string) => void;
+  /** Replaces persisted MoonBoard state from a validated local backup. */
+  restoreBackup: (data: {
+    setup?: MoonSetup;
+    others: ParkedBoard[];
+    lights: LightsSettings;
+    custom: CustomProblem[];
+    log: LogEntry[];
+    circuits: Circuit[];
+    saved: string[];
+    gradeScale: GradeScale;
+  }) => void;
   finishHydration: () => void;
 };
 
@@ -172,6 +183,20 @@ export const useClimb = create<ClimbState>()(
             ? s.saved.filter((id) => id !== problemId)
             : [problemId, ...s.saved],
         })),
+
+      restoreBackup: (data) => {
+        set({
+          setup: data.setup ? normalizeSetup(data.setup) : undefined,
+          others: data.others.map((o) => ({ ...o, setup: normalizeSetup(o.setup) })),
+          lights: { ...DEFAULT_LIGHTS, ...data.lights },
+          custom: data.custom,
+          log: data.log,
+          circuits: data.circuits,
+          saved: data.saved,
+          gradeScale: data.gradeScale,
+        });
+        resetFilter();
+      },
 
       finishHydration: () => set({ hydrated: true }),
     }),

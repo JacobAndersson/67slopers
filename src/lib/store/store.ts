@@ -45,16 +45,26 @@ type StoreState = {
   /** Copies a workout as a new, non-preset entry named "<name> copy". */
   duplicateWorkout: (id: string) => Workout | undefined;
   addSession: (input: Omit<Session, 'id'>) => Session;
-  /** The grade, note, or the workout a temporary run was saved as. */
+  /** The grade, note, load, bodyweight, or the workout a temporary run was saved as. */
   updateSession: (
     id: string,
-    patch: Partial<Pick<Session, 'feel' | 'note' | 'workoutId' | 'workoutName'>>
+    patch: Partial<
+      Pick<Session, 'feel' | 'note' | 'workoutId' | 'workoutName' | 'load' | 'bodyweight'>
+    >
   ) => void;
   deleteSession: (id: string) => void;
   setDraft: (draft: Draft | null) => void;
   setResume: (run: ActiveRun | null) => void;
   setSettings: (patch: Partial<Settings>) => void;
   setPreferredBoard: (board: BoardId | undefined) => void;
+  /** Replaces persisted hangboard state from a validated local backup. */
+  restoreBackup: (data: {
+    workouts: Workout[];
+    sessions: Session[];
+    settings: Settings;
+    preferredBoard?: BoardId;
+    boardSetupDone: boolean;
+  }) => void;
   finishHydration: () => void;
 };
 
@@ -128,6 +138,17 @@ export const useStore = create<StoreState>()(
 
       setSettings: (patch) => set((s) => ({ settings: { ...s.settings, ...patch } })),
       setPreferredBoard: (preferredBoard) => set({ preferredBoard, boardSetupDone: true }),
+      restoreBackup: (data) =>
+        set({
+          workouts: data.workouts,
+          sessions: data.sessions,
+          settings: normalizeSettings(data.settings),
+          preferredBoard: data.preferredBoard,
+          boardSetupDone: data.boardSetupDone,
+          seeded: true,
+          draft: null,
+          resume: null,
+        }),
 
       finishHydration: () => {
         const { seeded, workouts } = get();
