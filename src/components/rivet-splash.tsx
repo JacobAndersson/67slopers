@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, {
-  runOnJS,
   useAnimatedStyle,
   useFrameCallback,
   useReducedMotion,
   useSharedValue,
 } from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
 
 import { PitchMark, Wordmark } from '@/components/rivet-mark';
 import { PALETTE } from '@/lib/theme';
@@ -97,7 +97,7 @@ export function useSplash(enabled: boolean, firstRun: boolean) {
     clock.set(frame.timeSinceFirstFrame);
     if (!finished.get() && frame.timeSinceFirstFrame >= total) {
       finished.set(true);
-      runOnJS(done)();
+      scheduleOnRN(done);
     }
   }, enabled);
   useEffect(() => {

@@ -10,13 +10,13 @@ import {
 } from 'react-native';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, {
-  runOnJS,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Text } from '@/components/ui/text';
@@ -80,7 +80,7 @@ export function Sheet({ open, onClose, title, action, children }: SheetProps) {
     } else {
       const done = (finished?: boolean) => {
         'worklet';
-        if (finished) runOnJS(unmount)();
+        if (finished) scheduleOnRN(unmount);
       };
       const velocity = release.get();
       if (velocity > 0 && !reducedMotion) {
@@ -103,7 +103,7 @@ export function Sheet({ open, onClose, title, action, children }: SheetProps) {
     .onEnd((event) => {
       if (drag.get() > 120 || event.velocityY > FLICK) {
         release.set(Math.max(1, event.velocityY));
-        runOnJS(onClose)();
+        scheduleOnRN(onClose);
       } else {
         // Clamped: past its rest the sheet would lift off the bottom edge.
         const spring = { ...SPRING_SETTLE, velocity: event.velocityY, overshootClamping: true };

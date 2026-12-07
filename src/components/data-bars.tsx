@@ -76,6 +76,12 @@ export function SetBars({
 const GROW_MS = 280;
 const SWEEP_MS = 200;
 const FADE = css.keyframes({ from: { opacity: 0 }, to: { opacity: 1 } });
+// Slides in from the left inside a clip of its final width: GPU-composited transform, zero Yoga
+// layout passes per frame, and keeps the rounded right cap intact while growing.
+const SLIDE_IN = css.keyframes({
+  from: { transform: [{ translateX: '-100%' }] },
+  to: { transform: [{ translateX: '0%' }] },
+});
 
 /**
  * A CSS animation that plays once, on mount, after `delay` ms. Inline keyframes are looked up by
@@ -96,9 +102,8 @@ function arrive(
 }
 
 /**
- * A plain rounded progress bar on the track colour. With `grow` the fill grows out from the left
- * when it mounts, `delayMs` after its screen; the fill is the track's only child, so its width can
- * move without laying out anything else.
+ * A plain rounded progress bar on the track colour. With `grow` the fill slides out from the left
+ * inside a rounded clip when it mounts, `delayMs` after its screen, using a GPU transform.
  */
 export function Progress({
   value,
@@ -120,14 +125,13 @@ export function Progress({
     ? undefined
     : reduced
       ? arrive(FADE, REDUCED_FADE_MS, delayMs)
-      : arrive({ from: { width: 0 }, to: { width } }, GROW_MS, delayMs);
+      : arrive(SLIDE_IN, GROW_MS, delayMs);
   return (
     <View className={cn('overflow-hidden rounded-full bg-track', className)} style={{ height }}>
       {fraction > 0 ? (
-        <Animated.View
-          className="rounded-full bg-text"
-          style={[{ height, width, minWidth: height }, motion]}
-        />
+        <View className="overflow-hidden rounded-full" style={{ height, width, minWidth: height }}>
+          <Animated.View className="flex-1 rounded-full bg-text" style={motion} />
+        </View>
       ) : null}
     </View>
   );

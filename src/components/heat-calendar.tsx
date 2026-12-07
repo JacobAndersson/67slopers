@@ -2,13 +2,13 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
-  runOnJS,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
 
 import { Text } from '@/components/ui/text';
 import { plural } from '@/lib/copy';
@@ -65,30 +65,63 @@ export function HeatCalendar({ spans, today, selected, onSelect, disabled }: Hea
   }
   const ring = useRing(at, pitch);
 
-  const dayAt = (x: number, y: number) => {
-    const found = grid[Math.floor(x / pitch)]?.[Math.floor(y / pitch)];
+  const pitchShared = useSharedValue(pitch);
+  const lastCol = useSharedValue(-1);
+  const lastRow = useSharedValue(-1);
+  useEffect(() => {
+    pitchShared.set(pitch);
+  }, [pitch, pitchShared]);
+
+  const dayAtCell = (col: number, row: number) => {
+    const found = grid[col]?.[row];
     return found && !found.future ? found.date : null;
   };
   // A tap pins a day, or lets the pinned one go; a sideways slide scrubs through days. Up and
   // down belongs to the page, so the Log still scrolls from a finger on the grid.
-  const tapAt = (x: number, y: number) => {
-    const day = dayAt(x, y);
+  const tapCell = (col: number, row: number) => {
+    const day = dayAtCell(col, row);
     if (!day) return;
     onSelect(selected && isSameDay(day, selected) ? null : day);
   };
-  const slideTo = (x: number, y: number) => {
-    const day = dayAt(x, y);
+  const slideCell = (col: number, row: number) => {
+    const day = dayAtCell(col, row);
     if (day && !(selected && isSameDay(day, selected))) onSelect(day);
   };
   const tap = Gesture.Tap()
     .enabled(!disabled)
-    .onEnd((e) => runOnJS(tapAt)(e.x, e.y));
+    .onEnd((e) => {
+      const p = pitchShared.get();
+      if (p <= 0) return;
+      scheduleOnRN(tapCell, Math.floor(e.x / p), Math.floor(e.y / p));
+    });
+  // Hit-test on the UI thread and only bridge to JS when the finger crosses into a new cell.
   const slide = Gesture.Pan()
     .enabled(!disabled)
     .activeOffsetX([-8, 8])
     .failOffsetY([-12, 12])
-    .onStart((e) => runOnJS(slideTo)(e.x, e.y))
-    .onChange((e) => runOnJS(slideTo)(e.x, e.y));
+    .onStart((e) => {
+      const p = pitchShared.get();
+      if (p <= 0) return;
+      const col = Math.floor(e.x / p);
+      const row = Math.floor(e.y / p);
+      lastCol.set(col);
+      lastRow.set(row);
+      scheduleOnRN(slideCell, col, row);
+    })
+    .onChange((e) => {
+      const p = pitchShared.get();
+      if (p <= 0) return;
+      const col = Math.floor(e.x / p);
+      const row = Math.floor(e.y / p);
+      if (col === lastCol.get() && row === lastRow.get()) return;
+      lastCol.set(col);
+      lastRow.set(row);
+      scheduleOnRN(slideCell, col, row);
+    })
+    .onFinalize(() => {
+      lastCol.set(-1);
+      lastRow.set(-1);
+    });
   const gesture = Gesture.Exclusive(slide, tap);
 
   // Screen readers move the pin a day at a time and hear what was trained on it.

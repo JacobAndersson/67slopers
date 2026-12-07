@@ -4,17 +4,17 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
   type ReactNode,
 } from 'react';
-import { Platform } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import { Gesture, GestureDetector, type GestureType } from 'react-native-gesture-handler';
 import Animated, {
   measure,
   ReduceMotion,
-  runOnJS,
   scrollTo,
   useAnimatedReaction,
   useAnimatedRef,
@@ -28,6 +28,7 @@ import Animated, {
   type AnimatedRef,
   type SharedValue,
 } from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
 
 import { LIFT, REDUCED_FADE, SPRING_SETTLE } from '@/lib/motion';
 
@@ -68,8 +69,10 @@ export type DragSlot = { valid: boolean; depth: number };
 type Active = { key: string; start: number; size: number };
 
 type Layout = {
-  /** Where each measured row's top is. */
+  /** Where each measured stationary row's top is. */
   y: Record<string, number>;
+  /** Vertical offset of each lifted row within the dragged block (0 for the held row). */
+  offsets: Record<string, number> | null;
   total: number;
   /** While dragging: the rows in the air, and the gap held open for them. */
   lifted: Record<string, boolean> | null;
@@ -81,6 +84,8 @@ type Layout = {
 
 type ListState = {
   layout: SharedValue<Layout>;
+  blockTop: SharedValue<number>;
+  dropTop: SharedValue<number>;
   ready: boolean;
   /** The same as `ready`, for the UI thread: rows are placed absolutely, not in flow. */
   placed: SharedValue<boolean>;
@@ -139,6 +144,7 @@ export function DragList({
   const active = useSharedValue<Active | null>(null);
   const slot = useSharedValue(0);
   const startTop = useSharedValue(0);
+  const dropTop = useSharedValue(0);
   const translation = useSharedValue(0);
   const startScroll = useSharedValue(0);
   const touchY = useSharedValue(0);
@@ -151,18 +157,29 @@ export function DragList({
   useEffect(() => {
     readyShared.set(ready);
   }, [ready, readyShared]);
+  const measured = useRef<Record<string, number>>({});
+  const wanted = useRef(keys);
   // Rows sit in normal flow at rest, so screen readers meet them in order; from a lift until the
   // drop has settled they are placed absolutely by the UI thread. Both put every row in the
-  // same place, so the switch does not show.
+  // same place, so the switch does not show. Keep the frame height in React state (never
+  // Reanimated `height: 'auto'`, which stalls Fabric Yoga layout on Android) and sync
+  // `placedShared` in `useLayoutEffect` so `translateY` resets in the same commit as `position`.
   const [placing, setPlacingState] = useState(false);
+  const [frameHeight, setFrameHeight] = useState<number | null>(null);
   const placedShared = useSharedValue(false);
-  const setPlacing = useCallback(
-    (on: boolean) => {
-      setPlacingState(on);
-      placedShared.set(on);
-    },
-    [placedShared]
-  );
+  useLayoutEffect(() => {
+    placedShared.set(placing);
+  }, [placing, placedShared]);
+  const setPlacing = useCallback((on: boolean) => {
+    if (on) {
+      let total = 0;
+      for (const k of wanted.current) total += measured.current[k] ?? 0;
+      setFrameHeight(total > 0 ? total : null);
+    } else {
+      setFrameHeight(null);
+    }
+    setPlacingState(on);
+  }, []);
   const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(
     () => () => {
@@ -170,8 +187,6 @@ export function DragList({
     },
     []
   );
-  const measured = useRef<Record<string, number>>({});
-  const wanted = useRef(keys);
 
   useEffect(() => {
     order.set(keys);
@@ -195,7 +210,7 @@ export function DragList({
   /** The top of the rows in the air: the finger, and any scrolling since they were lifted. */
   const blockTop = useDerivedValue(() => {
     const a = active.get();
-    if (!a) return 0;
+    if (!a) return dropTop.get();
     const ids = order.get();
     const h = heights.get();
     let total = 0;
@@ -209,6 +224,8 @@ export function DragList({
     return Math.min(Math.max(top, -12), total - block + 12);
   });
 
+  // Intentionally does NOT read `blockTop`: stationary layout only changes on lift, slot change
+  // or drop, so dragging never re-runs layout or wakes stationary rows on every 60/120 Hz frame.
   const layout = useDerivedValue<Layout>(() => {
     const ids = order.get();
     const h = heights.get();
@@ -221,12 +238,14 @@ export function DragList({
         y[id] = top;
         top += h[id];
       }
-      return { y, total: top, lifted: null, gapTop: 0, gapHeight: 0, solo: false };
+      return { y, offsets: null, total: top, lifted: null, gapTop: 0, gapHeight: 0, solo: false };
     }
     const lifted: Record<string, boolean> = {};
+    const offsets: Record<string, number> = {};
     let block = 0;
     for (let i = a.start; i < a.start + a.size; i++) {
       lifted[ids[i]] = true;
+      offsets[ids[i]] = block;
       block += h[ids[i]] ?? 0;
     }
     const at = slot.get();
@@ -246,12 +265,7 @@ export function DragList({
       gapTop = top;
       top += block;
     }
-    let offset = blockTop.get();
-    for (let i = a.start; i < a.start + a.size; i++) {
-      y[ids[i]] = offset;
-      offset += h[ids[i]] ?? 0;
-    }
-    return { y, total: top, lifted, gapTop, gapHeight: block, solo: a.size === 1 };
+    return { y, offsets, total: top, lifted, gapTop, gapHeight: block, solo: a.size === 1 };
   });
 
   const tick = useCallback(() => {
@@ -301,7 +315,7 @@ export function DragList({
       }
       if (next !== slot.get()) {
         slot.set(next);
-        runOnJS(onSlot)(next);
+        scheduleOnRN(onSlot, next);
       }
     }
   );
@@ -376,11 +390,13 @@ export function DragList({
         const ids = order.get();
         const block = ids.slice(a.start, a.start + a.size);
         const rest = [...ids.slice(0, a.start), ...ids.slice(a.start + a.size)];
-        // The order changes here, on the UI thread, in the frame the finger lifts.
+        // Record the exact release pixel before clearing `active`, then commit the new order on
+        // the UI thread in the same frame so the row springs smoothly from where the finger left.
+        dropTop.set(blockTop.get());
         order.set([...rest.slice(0, at), ...block, ...rest.slice(at)]);
         active.set(null);
         translation.set(0);
-        runOnJS(onRelease)(key, at, at !== a.start);
+        scheduleOnRN(onRelease, key, at, at !== a.start);
       };
       const pan = Gesture.Pan()
         .activateAfterLongPress(HOLD_MS)
@@ -399,7 +415,7 @@ export function DragList({
           touchY.set(event.absoluteY);
           slot.set(start);
           active.set({ key, start, size });
-          runOnJS(onLift)(key, start);
+          scheduleOnRN(onLift, key, start);
         })
         .onUpdate((event) => {
           if (active.get()?.key !== key) return;
@@ -412,6 +428,8 @@ export function DragList({
     },
     [
       active,
+      blockTop,
+      dropTop,
       layout,
       onLift,
       onRelease,
@@ -427,50 +445,43 @@ export function DragList({
     ]
   );
 
-  const height = useSharedValue(0);
-  const sized = useSharedValue(false);
-  useAnimatedReaction(
-    () => layout.get().total,
-    (total) => {
-      if (!sized.get()) {
-        height.set(total);
-        sized.set(total > 0);
-      } else height.set(withSpring(total, SETTLE));
-    }
-  );
-  // At rest the list takes its natural height again; the value is reset, not just dropped,
-  // because a style Reanimated has written stays on the native view.
-  const frameStyle = useAnimatedStyle(() => ({
-    height: placedShared.get() ? height.get() : 'auto',
-  }));
-
   const gapY = useSharedValue(0);
+  const gapH = useSharedValue(0);
   const gapShown = useSharedValue(0);
   useAnimatedReaction(
     () => {
       const l = layout.get();
-      return l.lifted ? l.gapTop : null;
+      return l.lifted ? { top: l.gapTop, height: l.gapHeight } : null;
     },
-    (top, previous) => {
-      if (top === null) {
+    (gap, previous) => {
+      if (gap === null) {
         gapShown.set(0);
         return;
       }
+      gapH.set(gap.height);
       if (previous === null || previous === undefined) {
-        gapY.set(top);
+        gapY.set(gap.top);
         gapShown.set(withTiming(1, REDUCED_FADE));
-      } else gapY.set(withSpring(top, SETTLE));
+      } else gapY.set(withSpring(gap.top, SETTLE));
     }
   );
   const gapStyle = useAnimatedStyle(() => ({
-    height: layout.get().gapHeight,
+    height: gapH.get(),
     opacity: gapShown.get(),
     transform: [{ translateY: gapY.get() }],
   }));
 
   const context = useMemo(
-    () => ({ layout, ready: ready && placing, placed: placedShared, reportHeight, gestureFor }),
-    [layout, ready, placing, placedShared, reportHeight, gestureFor]
+    () => ({
+      layout,
+      blockTop,
+      dropTop,
+      ready: ready && placing,
+      placed: placedShared,
+      reportHeight,
+      gestureFor,
+    }),
+    [layout, blockTop, dropTop, ready, placing, placedShared, reportHeight, gestureFor]
   );
   const sizeOf = useMemo(() => new Map(rows.map((row) => [row.key, row.size])), [rows]);
   const liftedKeys = useMemo(() => {
@@ -483,7 +494,9 @@ export function DragList({
   return (
     <ListContext.Provider value={context}>
       {/* Holding a row must not start a text selection in a browser. */}
-      <Animated.View className="select-none" style={frameStyle}>
+      <View
+        className="select-none"
+        style={placing && frameHeight ? { height: frameHeight } : undefined}>
         {ready && placing ? (
           <Animated.View
             pointerEvents="none"
@@ -499,15 +512,24 @@ export function DragList({
             )}
           </Row>
         ))}
-      </Animated.View>
+      </View>
     </ListContext.Provider>
   );
 }
 
 function Row({ rowKey, children }: { rowKey: string; children: ReactNode }) {
-  const { layout, ready, placed: absolute, reportHeight } = useContext(ListContext)!;
+  const {
+    layout,
+    blockTop,
+    dropTop,
+    ready,
+    placed: absolute,
+    reportHeight,
+  } = useContext(ListContext)!;
   const y = useSharedValue(0);
   const placed = useSharedValue(false);
+  const lifted = useSharedValue(false);
+  const offset = useSharedValue(0);
   /** 1 while the row is in the air, easing back to 0 as it lands. */
   const raise = useSharedValue(0);
   /** Whether it is in the air alone: then it rises and casts a shadow. */
@@ -516,18 +538,39 @@ function Row({ rowKey, children }: { rowKey: string; children: ReactNode }) {
   useAnimatedReaction(
     () => {
       const l = layout.get();
-      return { top: l.y[rowKey], lifted: !!l.lifted?.[rowKey], solo: l.solo };
+      return {
+        top: l.y[rowKey],
+        lifted: !!l.lifted?.[rowKey],
+        offset: l.offsets?.[rowKey] ?? 0,
+        solo: l.solo,
+      };
     },
     (now, before) => {
-      if (now.top === undefined) return;
-      if (now.lifted !== !!before?.lifted) {
-        if (now.lifted) solo.set(now.solo);
-        raise.set(withSpring(now.lifted ? 1 : 0, SETTLE));
+      if (now.lifted) {
+        offset.set(now.offset);
+        if (!before?.lifted) {
+          solo.set(now.solo);
+          lifted.set(true);
+          raise.set(withSpring(1, SETTLE));
+        }
+        placed.set(true);
+        return;
       }
-      if (!placed.get() || now.lifted) {
+      if (before?.lifted) {
+        lifted.set(false);
+        raise.set(withSpring(0, SETTLE));
+        y.set(dropTop.get() + offset.get());
+        if (now.top !== undefined) {
+          y.set(withSpring(now.top, SETTLE));
+          placed.set(true);
+        }
+        return;
+      }
+      if (now.top === undefined) return;
+      if (!placed.get()) {
         y.set(now.top);
         placed.set(true);
-      } else if (now.top !== before?.top || before?.lifted) {
+      } else if (now.top !== before?.top) {
         y.set(withSpring(now.top, SETTLE));
       }
     }
@@ -541,7 +584,13 @@ function Row({ rowKey, children }: { rowKey: string; children: ReactNode }) {
           opacity: placed.get() ? 1 : 0,
           zIndex: raise.get() > 0 ? 10 : 0,
           // A row alone in the air rises 8 pt above where it is held (lift, then settle).
-          transform: [{ translateY: y.get() - (solo.get() ? LIFT * raise.get() : 0) }],
+          transform: [
+            {
+              translateY:
+                (lifted.get() ? blockTop.get() + offset.get() : y.get()) -
+                (solo.get() ? LIFT * raise.get() : 0),
+            },
+          ],
         }
       : { opacity: 1, zIndex: 0, transform: [{ translateY: 0 }] }
   );
@@ -551,9 +600,7 @@ function Row({ rowKey, children }: { rowKey: string; children: ReactNode }) {
     <RowContext.Provider value={row}>
       <Animated.View
         style={[
-          ready
-            ? { position: 'absolute', left: 0, right: 0, top: 0 }
-            : { position: 'relative', left: 0, right: 0, top: 0 },
+          ready ? { position: 'absolute', left: 0, right: 0, top: 0 } : { position: 'relative' },
           style,
         ]}
         onLayout={(event) => reportHeight(rowKey, event.nativeEvent.layout.height)}>
@@ -592,15 +639,24 @@ function Handle({
   solo: SharedValue<boolean>;
   children: ReactNode;
 }) {
+  // Static shadow layer faded purely via GPU opacity — avoids parsing `boxShadow` strings and
+  // re-rasterizing the 30 px blur mask on every frame of the 60/120 Hz spring.
   const cast = useAnimatedStyle(() => ({
-    boxShadow:
-      solo.get() && raise.get() > 0
-        ? `0px 14px 30px rgba(11, 15, 28, ${0.22 * raise.get()})`
-        : 'none',
+    opacity: solo.get() ? raise.get() : 0,
   }));
   return (
     <GestureDetector gesture={gesture}>
-      <Animated.View style={[{ borderRadius: radius }, cast]}>{children}</Animated.View>
+      <View>
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            StyleSheet.absoluteFill,
+            { borderRadius: radius, boxShadow: '0px 14px 30px rgba(11, 15, 28, 0.22)' },
+            cast,
+          ]}
+        />
+        {children}
+      </View>
     </GestureDetector>
   );
 }

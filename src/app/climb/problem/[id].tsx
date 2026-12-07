@@ -20,12 +20,12 @@ import { Platform, View, useWindowDimensions } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import * as Haptics from 'expo-haptics';
 import Animated, {
-  runOnJS,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
   withSpring,
 } from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
 
 import { useLargeText } from '@/hooks/use-large-text';
 import { Appear } from '@/components/appear';
@@ -186,11 +186,11 @@ export default function ProblemScreen() {
       if (far && (step > 0 ? hasNext : hasPrevious)) {
         if (reducedMotion) {
           dragX.set(0);
-          runOnJS(go)(step);
+          scheduleOnRN(go, step);
         } else {
           dragX.set(
             withSpring(-step * carouselWidth, { duration: 400, dampingRatio: 1 }, (finished) => {
-              if (finished) runOnJS(go)(step);
+              if (finished) scheduleOnRN(go, step);
             })
           );
         }

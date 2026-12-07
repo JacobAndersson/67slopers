@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { View, type LayoutChangeEvent } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import { useSharedValue } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
 
 import { Text } from '@/components/ui/text';
 import { gradeLabel, type GradeScale } from '@/lib/moonboard/grades';
@@ -22,11 +23,11 @@ const BAR_HEIGHT = 72;
 
 /**
  * A grade range with the real spread of problems above it. Touch anywhere on the bars or
- * the track and the nearer end follows the finger.
+ * the track and the nearer end follows the finger on the UI thread; JS only runs when the
+ * selected grade bucket actually changes.
  */
 export function GradeRange({ histogram, bounds, min, max, scale, onChange }: GradeRangeProps) {
   const [width, setWidth] = useState(0);
-  const dragging = useSharedValue<'min' | 'max'>('min');
   const grades = Array.from(
     { length: Math.max(1, bounds[1] - bounds[0] + 1) },
     (_, i) => bounds[0] + i
@@ -36,27 +37,95 @@ export function GradeRange({ histogram, bounds, min, max, scale, onChange }: Gra
   const low = Math.min(bounds[1], Math.max(min, bounds[0]));
   const high = Math.max(low, Math.min(max, bounds[1]));
 
-  const gradeAt = (x: number) => {
-    if (step <= 0 || !Number.isFinite(x)) return null;
-    return bounds[0] + Math.min(grades.length - 1, Math.max(0, Math.floor(x / step)));
-  };
-  const move = (grade: number) => {
-    if (dragging.get() === 'min') onChange(Math.min(grade, high), high);
-    else onChange(low, Math.max(grade, low));
-  };
-  const pan = Gesture.Pan()
-    .minDistance(0)
-    .runOnJS(true)
-    .onBegin((event) => {
-      const grade = gradeAt(event.x);
-      if (grade === null) return;
-      dragging.set(Math.abs(grade - low) <= Math.abs(grade - high) ? 'min' : 'max');
-      move(grade);
-    })
-    .onUpdate((event) => {
-      const grade = gradeAt(event.x);
-      if (grade !== null) move(grade);
-    });
+  const dragging = useSharedValue<'min' | 'max'>('min');
+  const boundsMin = useSharedValue(bounds[0]);
+  const boundsMax = useSharedValue(bounds[1]);
+  const stepShared = useSharedValue(step);
+  const widthShared = useSharedValue(width);
+  const lowShared = useSharedValue(low);
+  const highShared = useSharedValue(high);
+
+  useEffect(() => {
+    boundsMin.set(bounds[0]);
+    boundsMax.set(bounds[1]);
+    stepShared.set(step);
+    widthShared.set(width);
+    lowShared.set(low);
+    highShared.set(high);
+  }, [
+    bounds,
+    step,
+    width,
+    low,
+    high,
+    boundsMin,
+    boundsMax,
+    stepShared,
+    widthShared,
+    lowShared,
+    highShared,
+  ]);
+
+  const commit = useCallback(
+    (nextMin: number, nextMax: number) => {
+      onChange(nextMin, nextMax);
+    },
+    [onChange]
+  );
+
+  const pan = useMemo(() => {
+    const gradeAtWorklet = (x: number) => {
+      'worklet';
+      const s = stepShared.get();
+      if (s <= 0 || !Number.isFinite(x)) return null;
+      const bMin = boundsMin.get();
+      const bMax = boundsMax.get();
+      const count = Math.max(1, bMax - bMin + 1);
+      return bMin + Math.min(count - 1, Math.max(0, Math.floor(x / s)));
+    };
+    const apply = (grade: number) => {
+      'worklet';
+      const curLow = lowShared.get();
+      const curHigh = highShared.get();
+      const nextLow = dragging.get() === 'min' ? Math.min(grade, curHigh) : curLow;
+      const nextHigh = dragging.get() === 'max' ? Math.max(grade, curLow) : curHigh;
+      if (nextLow === curLow && nextHigh === curHigh) return;
+      lowShared.set(nextLow);
+      highShared.set(nextHigh);
+      scheduleOnRN(commit, nextLow, nextHigh);
+    };
+    return Gesture.Pan()
+      .minDistance(0)
+      .onBegin((event) => {
+        const grade = gradeAtWorklet(event.x);
+        if (grade === null) return;
+        const curLow = lowShared.get();
+        const curHigh = highShared.get();
+        dragging.set(Math.abs(grade - curLow) <= Math.abs(grade - curHigh) ? 'min' : 'max');
+        apply(grade);
+      })
+      .onUpdate((event) => {
+        const grade = gradeAtWorklet(event.x);
+        if (grade !== null) apply(grade);
+      });
+  }, [boundsMax, boundsMin, commit, dragging, highShared, lowShared, stepShared]);
+
+  const activeTrackStyle = useAnimatedStyle(() => {
+    const w = widthShared.get();
+    const s = stepShared.get();
+    const left = (lowShared.get() - boundsMin.get() + 0.5) * s;
+    const span = Math.max(0, highShared.get() - lowShared.get()) * s;
+    return {
+      transform: [{ translateX: left }, { scaleX: w > 0 ? span / w : 0 }],
+    };
+  });
+  const lowThumbStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: (lowShared.get() - boundsMin.get() + 0.5) * stepShared.get() - 14 }],
+  }));
+  const highThumbStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: (highShared.get() - boundsMin.get() + 0.5) * stepShared.get() - 14 }],
+  }));
+  const thumbStyles = [lowThumbStyle, highThumbStyle] as const;
 
   return (
     <GestureDetector gesture={pan}>
@@ -83,13 +152,10 @@ export function GradeRange({ histogram, bounds, min, max, scale, onChange }: Gra
           <View pointerEvents="none" className="h-1.5 rounded-full bg-track" />
           {width > 0 ? (
             <>
-              <View
+              <Animated.View
                 pointerEvents="none"
-                className="absolute h-1.5 rounded-full bg-text"
-                style={{
-                  left: (low - bounds[0] + 0.5) * step,
-                  width: Math.max(0, high - low) * step,
-                }}
+                className="absolute left-0 h-1.5 rounded-full bg-text"
+                style={[{ width, transformOrigin: 'left' }, activeTrackStyle]}
               />
               {[low, high].map((grade, index) => {
                 const end = index === 0 ? 'min' : 'max';
@@ -100,7 +166,7 @@ export function GradeRange({ histogram, bounds, min, max, scale, onChange }: Gra
                   else onChange(low, Math.max(next, low));
                 };
                 return (
-                  <View
+                  <Animated.View
                     key={index}
                     accessible
                     accessibilityRole="adjustable"
@@ -110,8 +176,8 @@ export function GradeRange({ histogram, bounds, min, max, scale, onChange }: Gra
                     onAccessibilityAction={(event) =>
                       nudge(event.nativeEvent.actionName === 'increment' ? 1 : -1)
                     }
-                    className="absolute size-7 rounded-full border-2 border-text bg-surface"
-                    style={{ left: (grade - bounds[0] + 0.5) * step - 14 }}
+                    className="absolute left-0 size-7 rounded-full border-2 border-text bg-surface"
+                    style={thumbStyles[index]}
                   />
                 );
               })}

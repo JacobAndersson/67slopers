@@ -18,22 +18,34 @@ export function CountUp({
   delayMs?: number;
 }) {
   const reduced = useReducedMotion();
-  // The count in flight; null once it has landed.
-  const [count, setCount] = useState<number | null>(reduced ? null : 0);
+  // The count in flight; null once it has landed (or when starting at 0 with nothing to count).
+  const [count, setCount] = useState<number | null>(reduced || value === 0 ? null : 0);
   const target = useRef(value);
   useEffect(() => {
     target.current = value;
   }, [value]);
 
   useEffect(() => {
-    if (reduced) return;
+    if (reduced || target.current === 0) return;
     let frame = 0;
     let start: number | null = null;
+    let last = 0;
     const tick = (now: number) => {
       if (start === null) start = now + delayMs;
       const elapsed = now - start;
-      if (elapsed >= COUNT_MS) return setCount(null);
-      setCount(countUp(target.current, elapsed));
+      if (elapsed >= 0) {
+        const goal = target.current;
+        const next = countUp(goal, elapsed);
+        if (elapsed >= COUNT_MS || (goal > 0 && next >= goal)) {
+          setCount(null);
+          return;
+        }
+        // Only trigger a React render when the displayed integer actually changes.
+        if (next !== last) {
+          last = next;
+          setCount(next);
+        }
+      }
       frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
