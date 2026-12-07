@@ -123,8 +123,8 @@ export default function WallScreen() {
           <Text>{wall.measured ? 'Measure again' : 'Measure the angle'}</Text>
         </Button>
         <Text className="type-caption text-muted">
-          Lay the phone on the wall to record the true angle. Every photo of this wall is labelled
-          with it.
+          Hold the side edge of the phone against the wall to record the true angle. Every photo of
+          this wall is labelled with it.
         </Text>
       </View>
 

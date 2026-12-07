@@ -11,6 +11,12 @@ import { MountainsIcon } from 'phosphor-react-native/src/icons/Mountains';
 import { XIcon } from 'phosphor-react-native/src/icons/X';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Linking, Platform, View } from 'react-native';
+import Animated, {
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { MissingScreen } from '@/components/missing-screen';
@@ -19,8 +25,15 @@ import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
 import { useMotionSamples } from '@/hooks/use-motion-samples';
 import { DOT, plural } from '@/lib/copy';
-import { backElevation, horizonTilt } from '@/lib/wall-photos/geometry';
-import { formatAngle, newId, photoMeta } from '@/lib/wall-photos/meta';
+import { EASE_OUT } from '@/lib/motion';
+import { backElevation, horizonTilt, spread } from '@/lib/wall-photos/geometry';
+import {
+  PRESS_WINDOW_MS,
+  formatAngle,
+  newId,
+  photoMeta,
+  samplesBetween,
+} from '@/lib/wall-photos/meta';
 import { getWall, listPhotos, savePhoto } from '@/lib/wall-photos/storage';
 import type { Wall } from '@/lib/wall-photos/types';
 
@@ -42,10 +55,33 @@ export default function CaptureScreen() {
   const [busy, setBusy] = useState(false);
   const [photos, setPhotos] = useState(() => listPhotos(id));
   const [failed, setFailed] = useState(false);
+  const [liveSpread, setLiveSpread] = useState<number | null>(null);
   const camera = useRef<CameraView>(null);
   const busyRef = useRef(false);
   const mounted = useRef(true);
-  const { samples, latest } = useMotionSamples(focused && !!wall && Platform.OS !== 'web');
+  const reducedMotion = useReducedMotion();
+  const tiltDeg = useSharedValue(0);
+  const levelOpacity = useSharedValue(0.45);
+
+  const { samples, latest } = useMotionSamples(
+    focused && !!wall && Platform.OS !== 'web',
+    (buffer, now) => {
+      const recent = samplesBetween(buffer, now - PRESS_WINDOW_MS, now);
+      setLiveSpread(recent.length >= 2 ? spread(recent.map((s) => s.gravity)) : null);
+    },
+    (sample) => {
+      const nextTilt = horizonTilt(sample.gravity);
+      tiltDeg.set(
+        reducedMotion ? -nextTilt : withTiming(-nextTilt, { duration: 50, easing: EASE_OUT })
+      );
+      levelOpacity.set(Math.abs(nextTilt) < 1 ? 1 : 0.45);
+    }
+  );
+
+  const horizonStyle = useAnimatedStyle(() => ({
+    transform: [{ rotate: `${tiltDeg.get()}deg` }],
+    opacity: levelOpacity.get(),
+  }));
 
   useEffect(() => {
     mounted.current = true;
@@ -155,7 +191,7 @@ export default function CaptureScreen() {
 
   const elevation = latest ? backElevation(latest.gravity) : null;
   const tilt = latest ? horizonTilt(latest.gravity) : null;
-  const level = tilt !== null && Math.abs(tilt) < 1;
+  const unsteady = liveSpread !== null && liveSpread > 0.5;
 
   return (
     <View className="flex-1 bg-night-deep">
@@ -193,16 +229,18 @@ export default function CaptureScreen() {
 
       {granted ? (
         <>
-          {/* The horizon: a line that turns with the phone and goes solid when it is level. */}
+          {/* The horizon: fixed outer ticks + a 50 Hz bar that goes solid when level. */}
           {tilt !== null ? (
             <View
               pointerEvents="none"
-              className="absolute self-center"
-              style={{ top: '50%', width: 160, transform: [{ rotate: `${-tilt}deg` }] }}>
-              <View
-                className="h-[3px] rounded-full bg-snow"
-                style={{ opacity: level ? 1 : 0.45 }}
+              className="absolute flex-row items-center self-center"
+              style={{ top: '50%', marginTop: -2 }}>
+              <View className="h-[2px] w-4 rounded-full bg-snow/40" />
+              <Animated.View
+                className="mx-3 h-[3px] w-[140px] rounded-full bg-snow"
+                style={horizonStyle}
               />
+              <View className="h-[2px] w-4 rounded-full bg-snow/40" />
             </View>
           ) : null}
 
@@ -217,7 +255,13 @@ export default function CaptureScreen() {
             </Text>
             {elevation !== null ? (
               <Text className="type-caption text-night-300">
-                {`Camera ${formatAngle(Math.abs(elevation))} ${elevation < 0 ? 'down' : 'up'}${DOT}tilt ${formatAngle(tilt ?? 0, 1)}`}
+                {[
+                  `Camera ${formatAngle(Math.abs(elevation))} ${elevation < 0 ? 'down' : 'up'}`,
+                  `tilt ${formatAngle(tilt ?? 0, 1)}`,
+                  unsteady ? 'hold still' : liveSpread !== null ? 'steady' : null,
+                ]
+                  .filter(Boolean)
+                  .join(DOT)}
               </Text>
             ) : null}
           </View>

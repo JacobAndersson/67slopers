@@ -69,6 +69,45 @@ export function horizonTilt(gravity: Vec3): number {
   return roll - Math.round(roll / 90) * 90;
 }
 
+export type WallEdge = 'left' | 'right';
+
+/**
+ * Wall angle past vertical (degrees) with a long side edge of the phone pressed along the wall's
+ * fall line, screen facing sideways: 0 on vertical, positive on overhang (+90 on a roof),
+ * negative on a slab.
+ *
+ * - Right edge (+x) on wall: overhangs lean left (-x), so -g.x > 0.
+ * - Left edge (-x) on wall: overhangs lean right (+x), so +g.x > 0.
+ */
+export function edgeAngle(gravity: Vec3, edge: WallEdge): number {
+  const sx = edge === 'left' ? gravity.x : -gravity.x;
+  return Math.atan2(sx, -gravity.y) * DEG;
+}
+
+/**
+ * Why a side-edge gravity reading cannot be trusted yet, or `null` when the phone is held
+ * properly upright on its edge.
+ *
+ * - `flat`: screen is tilted more than ~20° toward the floor or ceiling (|g_z / |g|| >= 0.34).
+ * - `upsideDown`: phone is turned past a ~101° roof / held upside down.
+ */
+export function edgePoseIssue(gravity: Vec3): 'flat' | 'upsideDown' | null {
+  const mag = length(gravity);
+  if (mag === 0) return 'flat';
+  const ny = gravity.y / mag;
+  const nz = gravity.z / mag;
+  if (Math.abs(nz) >= 0.34) return 'flat';
+  if (ny >= 0.2) return 'upsideDown';
+  return null;
+}
+
+/** Short human description of a wall angle: "Overhang", "Slab", "Vertical", or "Roof". */
+export function angleKind(angle: number): 'Vertical' | 'Overhang' | 'Slab' | 'Roof' {
+  if (Math.abs(angle) < 0.5) return 'Vertical';
+  if (angle >= 88) return 'Roof';
+  return angle > 0 ? 'Overhang' : 'Slab';
+}
+
 /**
  * Whether the phone is held roughly upright or upside-down (portrait, not sideways) for a wall
  * reading. Near a 90° roof a camera bump can nudge `y` slightly past 0, so a small slack is allowed.

@@ -89,7 +89,7 @@ export function saveWall(wall: Wall) {
   if (!dir.exists) dir.create({ intermediates: true });
   writeTextAtomic(dir, WALL_FILE, JSON.stringify(wall, null, 2));
   // Keep every existing photo sidecar's embedded wall labels in sync with wall.json.
-  const { id: _id, ...wallSnapshot } = wall;
+  const { id: _id, createdAt: _createdAt, ...wallSnapshot } = wall;
   for (const entry of dir.list()) {
     if (!(entry instanceof File)) continue;
     if (!entry.name.endsWith('.json') || entry.name === WALL_FILE || entry.name.endsWith('.tmp')) {

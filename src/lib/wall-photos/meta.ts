@@ -1,4 +1,13 @@
-import { backElevation, horizonTilt, mean, spread } from './geometry';
+import {
+  angleBetween,
+  backElevation,
+  edgeAngle,
+  edgePoseIssue,
+  horizonTilt,
+  mean,
+  spread,
+  type WallEdge,
+} from './geometry';
 import type { MotionSample, PhotoMeta, Wall, WallKind, WallReading } from './types';
 import { PHOTO_SCHEMA } from './types';
 
@@ -30,6 +39,54 @@ export function steadyReading(samples: readonly MotionSample[], now: number): Wa
   if (s > STEADY_SPREAD) return null;
   const gravity = mean(vectors)!;
   return { angle: backElevation(gravity), gravity, spread: s, samples: window.length };
+}
+
+/**
+ * A side-edge wall reading over `STEADY_MS` of samples collected at or after `armedAt`, or null
+ * while the phone is still settling, moving, or held flat/upside-down.
+ */
+export function steadyEdgeReading(
+  samples: readonly MotionSample[],
+  now: number,
+  edge: WallEdge,
+  armedAt: number
+): WallReading | null {
+  if (now - armedAt < STEADY_MS * 0.9) return null;
+  const from = Math.max(armedAt, now - STEADY_MS);
+  const window = samplesBetween(samples, from, now);
+  if (window.length < 10 || window[0].t > now - STEADY_MS * 0.85) return null;
+  const vectors = window.map((s) => s.gravity);
+  const s = spread(vectors);
+  if (s > STEADY_SPREAD) return null;
+  const gravity = mean(vectors)!;
+  if (edgePoseIssue(gravity) !== null) return null;
+  return { angle: edgeAngle(gravity, edge), gravity, spread: s, samples: window.length };
+}
+
+/**
+ * Progress (0..1) toward a steady side-edge lock since `armedAt`: measures the longest trailing
+ * stretch of valid samples staying within `STEADY_SPREAD` of the latest gravity vector.
+ */
+export function steadyProgress(
+  samples: readonly MotionSample[],
+  now: number,
+  armedAt: number
+): number {
+  const recent = samplesBetween(samples, Math.max(armedAt, now - STEADY_MS), now);
+  const newest = recent.at(-1);
+  if (!newest || recent.length < 2 || edgePoseIssue(newest.gravity) !== null) return 0;
+  let earliestSteady = newest.t;
+  for (let i = recent.length - 2; i >= 0; i -= 1) {
+    const sample = recent[i];
+    if (
+      edgePoseIssue(sample.gravity) !== null ||
+      angleBetween(sample.gravity, newest.gravity) > STEADY_SPREAD * 1.6
+    ) {
+      break;
+    }
+    earliestSteady = sample.t;
+  }
+  return Math.max(0, Math.min(1, (newest.t - earliestSteady) / STEADY_MS));
 }
 
 type PhotoInput = {

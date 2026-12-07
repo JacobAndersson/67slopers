@@ -2,14 +2,25 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import {
+  angleKind,
   backElevation,
+  edgeAngle,
+  edgePoseIssue,
   horizonTilt,
   portraitMatchesStep,
   spread,
   wallAngle,
   type Vec3,
+  type WallEdge,
 } from './geometry';
-import { formatAngle, newId, photoMeta, steadyReading } from './meta';
+import {
+  formatAngle,
+  newId,
+  photoMeta,
+  steadyEdgeReading,
+  steadyProgress,
+  steadyReading,
+} from './meta';
 import type { MotionSample, Wall } from './types';
 
 const G = 9.81;
@@ -19,6 +30,12 @@ const close = (a: number, b: number, eps = 1e-9) => assert.ok(Math.abs(a - b) < 
 /** Gravity in the frame of a phone laid with its back on a wall `angle` past vertical, top up. */
 function onWall(angle: number): Vec3 {
   return { x: 0, y: -G * Math.cos(rad(angle)), z: G * Math.sin(rad(angle)) };
+}
+
+/** Gravity in the frame of a phone with its `edge` pressed along a wall `angle` past vertical. */
+function onEdge(angle: number, edge: WallEdge): Vec3 {
+  const s = edge === 'left' ? 1 : -1;
+  return { x: s * G * Math.sin(rad(angle)), y: -G * Math.cos(rad(angle)), z: 0 };
 }
 
 test('a phone held upright looks at the horizon and lies flat on a vertical wall', () => {
@@ -131,4 +148,49 @@ test('ids sort by time and angles read like the rest of the app', () => {
   assert.equal(formatAngle(-5), '−5°');
   assert.equal(formatAngle(-0.04, 1), '0.0°');
   assert.equal(formatAngle(39.96, 1), '40.0°');
+});
+
+test('side-edge angle reads slabs, vertical, overhangs, and roofs for both left and right edges', () => {
+  for (const edge of ['left', 'right'] as const) {
+    for (const angle of [-20, -5, 0, 25, 40, 60, 90, 92]) {
+      close(edgeAngle(onEdge(angle, edge), edge), angle, 1e-6);
+      assert.equal(edgePoseIssue(onEdge(angle, edge)), null);
+    }
+  }
+  assert.equal(angleKind(0.2), 'Vertical');
+  assert.equal(angleKind(40), 'Overhang');
+  assert.equal(angleKind(-15), 'Slab');
+  assert.equal(angleKind(90), 'Roof');
+});
+
+test('edgePoseIssue rejects flat and upside-down phone orientations', () => {
+  assert.equal(edgePoseIssue({ x: 0, y: 0, z: -G }), 'flat');
+  assert.equal(
+    edgePoseIssue({ x: 0, y: -G * Math.cos(rad(25)), z: G * Math.sin(rad(25)) }),
+    'flat'
+  );
+  assert.equal(edgePoseIssue({ x: 0, y: G, z: 0 }), 'upsideDown');
+  assert.equal(edgePoseIssue({ x: 0, y: 0, z: 0 }), 'flat');
+});
+
+test('steadyEdgeReading ignores pre-arm samples and locks after one still second', () => {
+  // Phone sat at 10° before arming at t = 1000, then held at 40° on the left edge until t = 2100.
+  const pre = Array.from({ length: 50 }, (_, i) => sample(i * 20, onEdge(10, 'left')));
+  const post = Array.from({ length: 56 }, (_, i) => sample(1000 + i * 20, onEdge(40, 'left')));
+  const all = [...pre, ...post];
+
+  // Too soon after arming: must not borrow pre-arm samples.
+  assert.equal(steadyEdgeReading(all, 1500, 'left', 1000), null);
+  assert.ok(steadyProgress(all, 1500, 1000) > 0.45 && steadyProgress(all, 1500, 1000) < 0.55);
+
+  // Full steady second after arming locks at 40°.
+  const locked = steadyEdgeReading(all, 2100, 'left', 1000);
+  assert.ok(locked);
+  close(locked.angle, 40, 1e-6);
+  assert.equal(steadyProgress(all, 2100, 1000), 1);
+
+  // Flat phone never locks and resets progress to 0.
+  const flat = Array.from({ length: 60 }, (_, i) => sample(1000 + i * 20, { x: 0, y: 0, z: -G }));
+  assert.equal(steadyEdgeReading(flat, 2180, 'left', 1000), null);
+  assert.equal(steadyProgress(flat, 2180, 1000), 0);
 });

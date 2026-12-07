@@ -1,4 +1,4 @@
-import type { Vec3 } from './geometry';
+import type { Vec3, WallEdge } from './geometry';
 
 /**
  * Wall photos: example data for the wall-angle and hold models. A wall is labelled once, then
@@ -8,7 +8,7 @@ import type { Vec3 } from './geometry';
 
 export type WallKind = 'moonboard' | 'board' | 'gym';
 
-/** A reading with the phone's back laid flat on the wall. */
+/** A single steady gravity reading taken on the wall. */
 export type WallReading = {
   /** Degrees past vertical from this reading alone. */
   angle: number;
@@ -19,13 +19,25 @@ export type WallReading = {
   samples: number;
 };
 
-/** The reference angle: two readings, top up and top down, averaged. */
-export type WallMeasurement = {
-  angle: number;
-  topUp: WallReading;
-  topDown: WallReading;
-  at: string;
-};
+/**
+ * The reference angle for a wall. New measurements press a long side edge along the wall
+ * (`method: 'edge'`); older `wall.json` files from the two-step back-of-phone flow remain valid.
+ */
+export type WallMeasurement =
+  | {
+      method: 'edge';
+      edge: WallEdge;
+      angle: number;
+      reading: WallReading;
+      at: string;
+    }
+  | {
+      method?: 'back';
+      angle: number;
+      topUp: WallReading;
+      topDown: WallReading;
+      at: string;
+    };
 
 export type Wall = {
   id: string;
