@@ -108,3 +108,29 @@ test('zero-length steps are skipped and an empty workout is just done', () => {
     { phase: 'done', seconds: 0, setIndex: 0, setCount: 0, repIndex: 0, repCount: 1 },
   ]);
 });
+
+test('a single-level repeat counts as 1 set of reps when the workout has a nested repeat', () => {
+  const mixed: Step[] = [
+    prep(10),
+    repeat(2, [repeat(6, [hang(7, 'Edges'), rest(3)]), rest(180)]),
+    repeat(3, [hang(10, 'Slopers'), rest(5)]),
+  ];
+  assert.equal(countSets(mixed), 3);
+  const intervals = expandWorkout({ steps: mixed });
+  const slopers = intervals.filter((i) => i.phase === 'hang' && i.label === 'Slopers');
+  assert.deepEqual(
+    slopers.map((i) => [i.setIndex, i.setCount, i.repIndex, i.repCount]),
+    [
+      [2, 3, 0, 3],
+      [2, 3, 1, 3],
+      [2, 3, 2, 3],
+    ]
+  );
+  // Rests between the 3 sloper reps are pauses (not Recover between sets).
+  const sloperBlock = intervals.slice(intervals.findIndex((i) => i.label === 'Slopers'));
+  assert.deepEqual(
+    sloperBlock.map((i) => i.phase),
+    ['hang', 'pause', 'hang', 'pause', 'hang', 'pause', 'done']
+  );
+  assert.ok(sloperBlock.every((i) => !i.recover));
+});

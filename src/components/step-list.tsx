@@ -20,6 +20,7 @@ import { Text } from '@/components/ui/text';
 import { DOT, plural } from '@/lib/copy';
 import { gripName, gripShortName, shortGripName, type Board } from '@/lib/boards';
 import type { StepKind } from '@/lib/store/types';
+import { hasNestedSet } from '@/lib/timer/intervals';
 import { cn } from '@/lib/utils';
 import {
   LIMITS,
@@ -91,8 +92,12 @@ const KINDS: StepKind[] = ['prep', 'hang', 'rest'];
 /** What a step is called on its card: a rest closing a set is Recover. */
 export type StepLook = 'prep' | 'hang' | 'rest' | 'recover';
 
-export function stepLook(step: Pick<EditableTimedStep, 'kind'>, depth: number): StepLook {
-  return step.kind === 'rest' && depth === 1 ? 'recover' : step.kind;
+export function stepLook(
+  step: Pick<EditableTimedStep, 'kind'>,
+  depth: number,
+  inReps = false
+): StepLook {
+  return step.kind === 'rest' && depth === 1 && !inReps ? 'recover' : step.kind;
 }
 
 /** Each kind carries a rail in its own colour: Hang ink, Rest Glacier, Recover and Get ready pale. */
@@ -124,10 +129,15 @@ function stepSub(step: EditableTimedStep, look: StepLook, board: Board | undefin
     .join(DOT);
 }
 
-/** "6 sets" for a top-level repeat, "6 reps" inside one. */
-export function repeatWords(times: number, depth: number) {
-  return plural(times, depth === 0 ? 'set' : 'rep');
+/** "6 sets" for a top-level repeat, "6 reps" inside one (or a single-level repeat beside a nested one). */
+export function repeatWords(times: number, depth: number, repsOnly = false) {
+  return plural(times, depth === 0 && !repsOnly ? 'set' : 'rep');
 }
+
+/** True when the root workout contains a nested repeat (sets × reps). */
+const NestedSetContext = createContext(false);
+/** True when rendering steps directly inside a single-level top-level repeat that acts as 1 set of reps. */
+const InRepsContext = createContext(false);
 
 type StepListProps = {
   steps: EditableStep[];
@@ -143,22 +153,32 @@ type StepListProps = {
  */
 export function StepList({ steps, depth }: StepListProps) {
   const editor = useContext(EditorContext);
+  const parentNested = useContext(NestedSetContext);
+  const nested = depth === 0 ? hasNestedSet(steps) : parentNested;
   if (steps.length === 0) {
     return <Text className="type-sub text-muted">No steps yet.</Text>;
   }
-  if (editor) return <EditorRows steps={steps} />;
+  if (editor) {
+    return (
+      <NestedSetContext.Provider value={nested}>
+        <EditorRows steps={steps} />
+      </NestedSetContext.Provider>
+    );
+  }
   return (
-    <DepthContext.Provider value={depth}>
-      <View className="gap-2">
-        {steps.map((step) =>
-          step.kind === 'repeat' ? (
-            <RepeatGroup key={step.id} step={step} />
-          ) : (
-            <StepCard key={step.id} step={step} />
-          )
-        )}
-      </View>
-    </DepthContext.Provider>
+    <NestedSetContext.Provider value={nested}>
+      <DepthContext.Provider value={depth}>
+        <View className="gap-2">
+          {steps.map((step) =>
+            step.kind === 'repeat' ? (
+              <RepeatGroup key={step.id} step={step} />
+            ) : (
+              <StepCard key={step.id} step={step} />
+            )
+          )}
+        </View>
+      </DepthContext.Provider>
+    </NestedSetContext.Provider>
   );
 }
 
@@ -205,9 +225,20 @@ function Rails({
 
 function EditorRows({ steps }: { steps: EditableStep[] }) {
   const editor = useContext(EditorContext)!;
+  const nested = useContext(NestedSetContext);
   const screen = useScreenScroll();
   const rows = useMemo(() => flattenSteps(steps), [steps]);
   const byKey = useMemo(() => new Map(rows.map((row) => [row.key, row])), [rows]);
+  const repChildIds = useMemo(() => {
+    const ids = new Set<string>();
+    if (!nested) return ids;
+    for (const s of steps) {
+      if (s.kind === 'repeat' && !s.steps.some((c) => c.kind === 'repeat')) {
+        for (const c of s.steps) ids.add(c.id);
+      }
+    }
+    return ids;
+  }, [steps, nested]);
   const slots = useMemo(
     () =>
       Object.fromEntries(
@@ -252,17 +283,19 @@ function EditorRows({ steps }: { steps: EditableStep[] }) {
           : { depth: row.depth };
         return (
           <DepthContext.Provider value={row.depth}>
-            {row.kind === 'step' && step.kind !== 'repeat' ? (
-              <Rails {...rails}>
-                <View className="pb-2">
-                  <StepCard step={step} />
-                </View>
-              </Rails>
-            ) : step.kind === 'repeat' ? (
-              <Rails {...rails}>
-                {row.kind === 'head' ? <RepeatHead step={step} /> : <RepeatFoot step={step} />}
-              </Rails>
-            ) : null}
+            <InRepsContext.Provider value={repChildIds.has(row.id)}>
+              {row.kind === 'step' && step.kind !== 'repeat' ? (
+                <Rails {...rails}>
+                  <View className="pb-2">
+                    <StepCard step={step} />
+                  </View>
+                </Rails>
+              ) : step.kind === 'repeat' ? (
+                <Rails {...rails}>
+                  {row.kind === 'head' ? <RepeatHead step={step} /> : <RepeatFoot step={step} />}
+                </Rails>
+              ) : null}
+            </InRepsContext.Provider>
           </DepthContext.Provider>
         );
       }}
@@ -322,16 +355,18 @@ export function StepFace({
   step,
   depth,
   board,
+  inReps,
   open,
   trailing,
 }: {
   step: EditableTimedStep;
   depth: number;
   board: Board | undefined;
+  inReps?: boolean;
   open?: boolean;
   trailing?: ReactNode;
 }) {
-  const look = stepLook(step, depth);
+  const look = stepLook(step, depth, inReps);
   // At large text sizes the length and grip wrap instead of being cut off.
   const lines = useLargeText() ? 2 : 1;
   return (
@@ -358,9 +393,10 @@ export function StepFace({
 function StepCard({ step }: { step: EditableTimedStep }) {
   const editor = useContext(EditorContext);
   const depth = useContext(DepthContext);
+  const inReps = useContext(InRepsContext);
   const board = useContext(BoardContext);
   const expanded = editor?.expandedId === step.id;
-  const look = stepLook(step, depth);
+  const look = stepLook(step, depth, inReps);
   const grip = gripWords(board, step);
   const label = `${step.label || TITLE[look]}, ${seconds(step.seconds)}${grip ? `, ${grip}` : ''}`;
   const a11y = useStepA11yActions(step.id);
@@ -368,7 +404,7 @@ function StepCard({ step }: { step: EditableTimedStep }) {
   if (!editor) {
     return (
       <View accessible accessibilityLabel={label}>
-        <StepFace step={step} depth={depth} board={board} />
+        <StepFace step={step} depth={depth} board={board} inReps={inReps} />
       </View>
     );
   }
@@ -390,6 +426,7 @@ function StepCard({ step }: { step: EditableTimedStep }) {
               step={step}
               depth={depth}
               board={board}
+              inReps={inReps}
               open={expanded}
               trailing={<View className="size-12" />}
             />
@@ -478,18 +515,20 @@ function StepEditor({ step, depth }: { step: EditableTimedStep; depth: number })
 /** A repeat in a read-only list: its count, then its steps one inset in along a rail. */
 function RepeatGroup({ step }: { step: EditableRepeatStep }) {
   const depth = useContext(DepthContext);
+  const nested = useContext(NestedSetContext);
+  const repsOnly = depth === 0 && nested && !step.steps.some((s) => s.kind === 'repeat');
+  const words = repeatWords(step.times, depth, repsOnly);
   return (
-    <View
-      accessible={false}
-      accessibilityLabel={`Repeat ${repeatWords(step.times, depth)}`}
-      className="pb-1">
+    <View accessible={false} accessibilityLabel={`Repeat ${words}`} className="pb-1">
       <TrayLine className="bottom-2 top-11 rounded-full" />
       <View className="h-14 flex-row items-center gap-2.5 pl-[18px]">
         <Icon as={RepeatIcon} size={22} />
-        <Text className="type-body-b">{repeatWords(step.times, depth)}</Text>
+        <Text className="type-body-b">{words}</Text>
       </View>
       <View className="px-3">
-        <StepList steps={step.steps} depth={depth + 1} />
+        <InRepsContext.Provider value={repsOnly}>
+          <StepList steps={step.steps} depth={depth + 1} />
+        </InRepsContext.Provider>
       </View>
     </View>
   );
@@ -499,8 +538,10 @@ function RepeatGroup({ step }: { step: EditableRepeatStep }) {
 function RepeatHead({ step }: { step: EditableRepeatStep }) {
   const editor = useContext(EditorContext)!;
   const depth = useContext(DepthContext);
+  const nested = useContext(NestedSetContext);
+  const repsOnly = depth === 0 && nested && !step.steps.some((s) => s.kind === 'repeat');
   const [editingCount, setEditingCount] = useState(false);
-  const words = repeatWords(step.times, depth);
+  const words = repeatWords(step.times, depth, repsOnly);
   const a11y = useStepA11yActions(step.id);
   return (
     <View>
@@ -539,9 +580,11 @@ function RepeatHead({ step }: { step: EditableRepeatStep }) {
             max={LIMITS.times.max}
           />
           <Text className="type-caption ml-0.5 text-muted">
-            {depth === 0
-              ? 'Rounds of this repeat are its sets.'
-              : 'Rounds inside a set are its reps.'}
+            {repsOnly
+              ? `1 set of ${words}.`
+              : depth === 0
+                ? 'Rounds of this repeat are its sets.'
+                : 'Rounds inside a set are its reps.'}
           </Text>
         </EditorReveal>
       ) : null}

@@ -23,17 +23,33 @@ const containsHang = (steps: Step[]): boolean =>
     s.kind === 'repeat' ? containsHang(s.steps) : s.kind === 'hang' && s.seconds > 0
   );
 
+const containsNestedRepeat = (steps: Step[]): boolean =>
+  steps.some((s) => s.kind === 'repeat' && containsHang(s.steps));
+
+/**
+ * True when any top-level repeat contains an inner repeat with hangs (sets × reps). In such a
+ * workout, a sibling single-level repeat (no inner repeat) acts as 1 set of N reps rather than
+ * N separate sets.
+ */
+export const hasNestedSet = (steps: Step[]): boolean =>
+  steps.some((s) => s.kind === 'repeat' && containsNestedRepeat(s.steps));
+
 /**
  * A set is one round of a top-level repeat that contains at least one hang, or a hang that sits
- * outside any repeat. Prep and rest steps at the top level belong to the set they follow.
+ * outside any repeat. When the workout also has a nested repeat (sets × reps), a single-level
+ * top-level repeat counts as 1 set of its reps instead of N separate sets. Prep and rest steps
+ * at the top level belong to the set they follow.
  */
 export function countSets(steps: Step[]): number {
+  const nested = hasNestedSet(steps);
   return steps.reduce(
     (n, s) =>
       n +
       (s.kind === 'repeat'
         ? containsHang(s.steps)
-          ? s.times
+          ? nested && !containsNestedRepeat(s.steps)
+            ? 1
+            : s.times
           : 0
         : s.kind === 'hang' && s.seconds > 0
           ? 1
@@ -47,10 +63,13 @@ type Ctx = { depth: number; repIndex: number; repCount: number };
 /**
  * Flattens a workout into the exact sequence the timer runs. Repeats unroll round by round;
  * the rounds of a top-level repeat are the sets, the rounds of a repeat inside it are the reps.
- * A rest inside an inner repeat becomes a `pause` (between reps), any other rest stays `rest`.
+ * When the workout contains a nested repeat (sets × reps), any sibling single-level repeat
+ * unrolls as 1 set of N reps so its rounds share one set and one progress bar.
+ * A rest inside reps becomes a `pause`, any other rest stays `rest`.
  * Zero-length steps are skipped; the list always ends in a zero-length `done`.
  */
 export function expandWorkout(timings: WorkoutTimings): Interval[] {
+  const nested = hasNestedSet(timings.steps);
   const setCount = countSets(timings.steps);
   const out: Interval[] = [];
   let setIndex = 0;
@@ -69,7 +88,17 @@ export function expandWorkout(timings: WorkoutTimings): Interval[] {
     for (let stepIndex = 0; stepIndex < steps.length; stepIndex++) {
       const step = steps[stepIndex];
       if (step.kind === 'repeat') {
-        const countsAsSet = ctx.depth === 0 && containsHang(step.steps);
+        const hasHangs = containsHang(step.steps);
+        const countsAsSet = ctx.depth === 0 && hasHangs;
+        const repsOnlySet = countsAsSet && nested && !containsNestedRepeat(step.steps);
+        if (repsOnlySet) {
+          openSet();
+          for (let r = 0; r < step.times; r++) {
+            walk(step.steps, { depth: 2, repIndex: r, repCount: step.times });
+          }
+          setDone = true;
+          continue;
+        }
         for (let r = 0; r < step.times; r++) {
           if (ctx.depth === 0) {
             if (countsAsSet) openSet();

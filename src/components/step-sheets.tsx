@@ -16,6 +16,7 @@ import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
 import type { Board } from '@/lib/boards';
+import { hasNestedSet } from '@/lib/timer/intervals';
 import type { StepKind } from '@/lib/store/types';
 import { cn } from '@/lib/utils';
 import { canNest, depthOf, findStep, stepMoves, type EditableStep } from '@/lib/workout-steps';
@@ -128,15 +129,32 @@ export function StepMenuSheet({
       onPress: run(() => actions.moveOut(step.id)),
     });
 
+    const nested = hasNestedSet(steps);
+    const repsOnly =
+      step.kind === 'repeat' &&
+      depth === 0 &&
+      nested &&
+      !step.steps.some((s) => s.kind === 'repeat');
+    const inReps =
+      step.kind !== 'repeat' &&
+      depth === 1 &&
+      nested &&
+      steps.some(
+        (s) =>
+          s.kind === 'repeat' &&
+          !s.steps.some((c) => c.kind === 'repeat') &&
+          s.steps.some((c) => c.id === step.id)
+      );
+
     body = (
       <>
         {step.kind === 'repeat' ? (
           <View className="h-[72px] flex-row items-center gap-2.5 rounded-[24px] border border-line bg-surface pl-[18px]">
             <Icon as={RepeatIcon} size={22} />
-            <Text className="type-body-b">Repeat, {repeatWords(step.times, depth)}</Text>
+            <Text className="type-body-b">Repeat, {repeatWords(step.times, depth, repsOnly)}</Text>
           </View>
         ) : (
-          <StepFace step={step} depth={depth} board={board} />
+          <StepFace step={step} depth={depth} board={board} inReps={inReps} />
         )}
         <View>
           {items.map((item, i) => (
