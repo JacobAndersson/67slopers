@@ -49,12 +49,16 @@ export function nextUp(intervals: Interval[], index: number): NextUp | null {
   const previousHang = intervals
     .slice(0, index + (current.phase === 'hang' ? 0 : 1))
     .findLast((i) => i.phase === 'hang');
+  // The short rest after a set's last rep leads into the long rest: say that, whatever comes
+  // after it (a new grip after Recover is the Recover's to announce).
+  if (current.phase === 'pause' && then?.phase === 'rest') return named(then);
+  // A new grip, or the same holds used differently (a new label: "Index + long finger").
   const newGrip =
     current.phase !== 'hang' &&
     !!previousHang &&
-    !!nextHang.holds?.length &&
-    !sameGrip(previousHang.holds, nextHang.holds);
-  if (current.phase === 'rest' && nextHang.setIndex !== current.setIndex) {
+    ((!!nextHang.holds?.length && !sameGrip(previousHang.holds, nextHang.holds)) ||
+      (!!nextHang.label && nextHang.label !== previousHang.label));
+  if (current.phase !== 'hang' && nextHang.setIndex !== current.setIndex) {
     return {
       label: 'Next',
       value: withLabel(`Set ${nextHang.setIndex + 1} of ${nextHang.setCount}`, nextHang.label),
