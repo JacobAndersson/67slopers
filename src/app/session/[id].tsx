@@ -45,6 +45,7 @@ export default function SessionScreen() {
   const sessions = useStore((s) => s.sessions);
   const session = sessions.find((x) => x.id === id);
   const weightUnit = useStore((s) => s.settings.weightUnit);
+  const settingsBodyweight = useStore((s) => s.settings.bodyweight);
   const hydrated = useStore((s) => s.hydrated);
   const workout = useStore((s) => s.workouts.find((w) => w.id === session?.workoutId));
   const setDraft = useStore((s) => s.setDraft);
@@ -139,7 +140,7 @@ export default function SessionScreen() {
           onChange={(load) => updateSession(session.id, { load })}
           bodyweight={session.bodyweight}
           onBodyweightChange={(bodyweight) => updateSession(session.id, { bodyweight })}
-          suggestedBodyweight={lastBodyweight(sessions, session.id)}
+          suggestedBodyweight={settingsBodyweight ?? lastBodyweight(sessions, session.id)}
           unit={weightUnit}
         />
       </View>

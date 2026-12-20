@@ -468,7 +468,10 @@ export function Runner({
   const [suggestedBw] = useState(() => lastBodyweight(useStore.getState().sessions));
   const [load, setLoad] = useState<Load | undefined>(rememberedLoad);
   const [loadTouched, setLoadTouched] = useState(false);
-  const [bodyweight, setBodyweight] = useState<Load | undefined>(undefined);
+  // What the store stamps on the session it writes: the bodyweight in Settings.
+  const [bodyweight, setBodyweight] = useState<Load | undefined>(
+    () => useStore.getState().settings.bodyweight
+  );
   const [saveName, setSaveName] = useState(saveNameDefault);
   const [note, setNote] = useState('');
   const [confirmOpen, setConfirmOpen] = useState(false);

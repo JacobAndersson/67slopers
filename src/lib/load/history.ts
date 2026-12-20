@@ -48,8 +48,12 @@ function scoreSession(s: Session, bodyweight: number | undefined): ScoredSession
 }
 
 /** Every session scored, timer and board. */
-export function scoreHistory(sessions: Session[], log: LogEntry[]): LoadHistory {
-  const weights = bodyweights(sessions);
+export function scoreHistory(
+  sessions: Session[],
+  log: LogEntry[],
+  fallbackKg?: number
+): LoadHistory {
+  const weights = bodyweights(sessions, fallbackKg);
   const hang = new Map<string, ScoredSession>();
   for (const s of sessions) hang.set(s.id, scoreSession(s, weights.get(s.id)));
   const board = new Map<string, ScoredSession>();
@@ -67,13 +71,26 @@ export function scoreHistory(sessions: Session[], log: LogEntry[]): LoadHistory 
 
 // The stores hand out the same arrays until something changes, so one slot is enough for the Log
 // tab and a session screen to share the work.
-let cached: { sessions: Session[]; log: LogEntry[]; history: LoadHistory } | undefined;
+let cached:
+  | { sessions: Session[]; log: LogEntry[]; fallbackKg: number | undefined; history: LoadHistory }
+  | undefined;
 
-/** `scoreHistory`, remembered for the last pair of arrays it saw. */
-export function loadHistory(sessions: Session[], log: LogEntry[]): LoadHistory {
-  if (cached && cached.sessions === sessions && cached.log === log) return cached.history;
-  const history = scoreHistory(sessions, log);
-  cached = { sessions, log, history };
+/** `scoreHistory`, remembered for the last pair of arrays (and fallback bodyweight) it saw. */
+export function loadHistory(
+  sessions: Session[],
+  log: LogEntry[],
+  fallbackKg?: number
+): LoadHistory {
+  if (
+    cached &&
+    cached.sessions === sessions &&
+    cached.log === log &&
+    cached.fallbackKg === fallbackKg
+  ) {
+    return cached.history;
+  }
+  const history = scoreHistory(sessions, log, fallbackKg);
+  cached = { sessions, log, fallbackKg, history };
   return history;
 }
 

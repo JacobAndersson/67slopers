@@ -122,7 +122,10 @@ export const useStore = create<StoreState>()(
       },
 
       addSession: (input) => {
-        const session: Session = { ...input, id: newId() };
+        // The bodyweight in Settings is written onto the session, so changing it later leaves
+        // every session already logged, and its load score, as it was.
+        const bodyweight = input.bodyweight ?? get().settings.bodyweight;
+        const session: Session = { ...input, ...(bodyweight ? { bodyweight } : {}), id: newId() };
         set((s) => ({ sessions: [session, ...s.sessions] }));
         return session;
       },

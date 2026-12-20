@@ -15,9 +15,11 @@ const byCompleted = (a: Session, b: Session) =>
 
 /**
  * Every session's bodyweight in kg: its own, else the nearest earlier session's, else the nearest
- * later one's. Sessions with none anywhere are left out. One sort and two sweeps.
+ * later one's, else `fallbackKg` (the bodyweight in Settings, which only counts until one session
+ * carries a bodyweight of its own). Sessions with none anywhere are left out. One sort and two
+ * sweeps.
  */
-export function bodyweights(sessions: Session[]): Map<string, number> {
+export function bodyweights(sessions: Session[], fallbackKg?: number): Map<string, number> {
   const ordered = [...sessions].sort(byCompleted);
   const out = new Map<string, number>();
   let last: number | undefined;
@@ -31,14 +33,21 @@ export function bodyweights(sessions: Session[]): Map<string, number> {
     if (s.bodyweight) next = toKg(s.bodyweight);
     if (!out.has(s.id) && next !== undefined) out.set(s.id, next);
   }
+  if (fallbackKg && fallbackKg > 0) {
+    for (const s of ordered) if (!out.has(s.id)) out.set(s.id, fallbackKg);
+  }
   return out;
 }
 
 /** The bodyweight one session is scored with, in kg. */
-export function bodyweightFor(session: Session, sessions: Session[]): number | undefined {
+export function bodyweightFor(
+  session: Session,
+  sessions: Session[],
+  fallbackKg?: number
+): number | undefined {
   if (session.bodyweight) return toKg(session.bodyweight);
   const others = sessions.some((s) => s.id === session.id) ? sessions : [...sessions, session];
-  return bodyweights(others).get(session.id);
+  return bodyweights(others, fallbackKg).get(session.id);
 }
 
 /**

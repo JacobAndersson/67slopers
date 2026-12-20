@@ -188,7 +188,7 @@ export const LOAD_NOTES: Record<SessionNote, string> = {
 };
 
 export const LOAD_FLAGS: Record<LoadFlag, string> = {
-  'no-bodyweight': 'Added weight not counted: set your bodyweight',
+  'no-bodyweight': 'Added weight not counted: set your bodyweight in Settings',
   'no-hold': 'No hold set: counted as a 20 mm edge',
   'tiny-edge': 'Edges under 6 mm are counted as 6 mm',
   'sloper-angle': 'Sloper angle not known',

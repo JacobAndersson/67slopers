@@ -191,6 +191,10 @@ test('bodyweight comes from the session, then the nearest earlier, then the near
   assert.equal(Number(weights.get('d')!.toFixed(2)), 74.84);
   assert.equal(bodyweightFor(c, all), 70);
   assert.equal(bodyweights([a]).get('a'), undefined);
+  // The Settings weight reaches only sessions that no logged weight does.
+  assert.equal(bodyweights([a], 80).get('a'), 80);
+  assert.equal(bodyweightFor(a, [a], 80), 80);
+  assert.deepEqual([...bodyweights(all, 80)], [...weights]);
 });
 
 test('a workout without hangs scores nothing', () => {

@@ -160,6 +160,7 @@ Read [docs/principles.md](docs/principles.md) before adding features or dependen
   motion. Use them instead of the platform switch or a bare toggle.
 
 ## Design workspace
+
 - Finger load (`docs/load-score.md`, the evidence in `reports/`): a per-session count of load the
   fingers handled, Σ seconds hung × (load ÷ bodyweight × hold factor)², one point a second at
   bodyweight on a 20 mm edge, plus board tries by grade. It is derived, never stored: `src/lib/load/`
@@ -168,7 +169,10 @@ Read [docs/principles.md](docs/principles.md) before adding features or dependen
   two session screens only, never on Home (a test checks). The Log card is a 28-day line of recent
   load over the usual-range band (react-native-svg), never bars. The usual range is descriptive: no
   "optimal", no risk words, no red or green. `@/lib/load` is still the weights module `load.ts`;
-  import the folder's files by path.
+  import the folder's files by path. Bodyweight is a setting (Settings › Bodyweight,
+  `bodyweight-sheet.tsx`) that `addSession` copies onto every session it writes, so changing it
+  never rescores a logged session; the setting itself is only a fallback for sessions no logged
+  bodyweight reaches.
 
 Keep app design work in `design/`: foundations, screen references, storyboards, explorations,
 editable Penpot exports, and review images. See `design/README.md` for the local Penpot setup

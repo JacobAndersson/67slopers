@@ -6,8 +6,10 @@ import { LightbulbFilamentIcon } from 'phosphor-react-native/src/icons/Lightbulb
 import { SpeakerHighIcon } from 'phosphor-react-native/src/icons/SpeakerHigh';
 import { TimerIcon } from 'phosphor-react-native/src/icons/Timer';
 import { VibrateIcon } from 'phosphor-react-native/src/icons/Vibrate';
+import { useState } from 'react';
 import { Platform, View } from 'react-native';
 
+import { BodyweightSheet } from '@/components/bodyweight-sheet';
 import { useLargeText } from '@/hooks/use-large-text';
 import { PitchMark } from '@/components/rivet-mark';
 import { Screen } from '@/components/screen';
@@ -16,6 +18,7 @@ import { SettingGroup, SettingRow } from '@/components/setting-row';
 import { BoardSprayIcon, HangboardIcon } from '@/components/training-icons';
 import { Text } from '@/components/ui/text';
 import { getBoard } from '@/lib/boards';
+import { formatWeight } from '@/lib/load';
 import { getLayout } from '@/lib/moonboard/boards';
 import { useLights } from '@/lib/moonboard/lights';
 import { useClimb } from '@/lib/store/climb';
@@ -40,6 +43,7 @@ export default function SettingsScreen() {
   const connected = useLights((s) => s.status === 'connected');
   // Large text: segmented controls go on their own line under their label.
   const large = useLargeText();
+  const [bodyweightOpen, setBodyweightOpen] = useState(false);
 
   return (
     <Screen tab contentClassName="gap-7">
@@ -138,6 +142,14 @@ export default function SettingsScreen() {
             onChange={(weightUnit: WeightUnit) => setSettings({ weightUnit })}
           />
         </View>
+        <SettingRow
+          title="Bodyweight"
+          description="Saved with each session, for your finger load"
+          value={
+            settings.bodyweight ? formatWeight(settings.bodyweight, settings.weightUnit) : 'Not set'
+          }
+          onPress={() => setBodyweightOpen(true)}
+        />
       </SettingGroup>
 
       <SettingGroup title="Data">
@@ -172,6 +184,8 @@ export default function SettingsScreen() {
           Version {(Constants.expoConfig?.version ?? '1.0').replace(/\.0$/, '')}
         </Text>
       </View>
+
+      <BodyweightSheet open={bodyweightOpen} onClose={() => setBodyweightOpen(false)} />
     </Screen>
   );
 }

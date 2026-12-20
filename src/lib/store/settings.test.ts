@@ -23,6 +23,12 @@ test('old and partial settings preserve false without losing new defaults', () =
   assert.equal(normalizeSettings({ countdown: true }).countdown, true);
   assert.equal(normalizeSettings({ weightUnit: 'lb' }).weightUnit, 'lb');
   assert.equal(normalizeSettings({ weightUnit: 'stones' }).weightUnit, 'kg');
+  assert.deepEqual(normalizeSettings({ bodyweight: { value: 72, unit: 'kg' } }).bodyweight, {
+    value: 72,
+    unit: 'kg',
+  });
+  for (const bodyweight of [72, { value: 0, unit: 'kg' }, { value: 72, unit: 'st' }])
+    assert.equal('bodyweight' in normalizeSettings({ bodyweight }), false);
 });
 
 test('versions 1–4 preserve records and initialize the new preference', async () => {

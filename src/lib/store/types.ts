@@ -101,6 +101,8 @@ export type Settings = {
   countdown: boolean;
   appearance: AppearancePreference;
   weightUnit: WeightUnit;
+  /** What the user weighs now. Copied onto each session as it is written, never read back. */
+  bodyweight?: Load;
 };
 
 export const DEFAULT_SETTINGS: Settings = {
