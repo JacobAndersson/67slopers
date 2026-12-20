@@ -7,6 +7,7 @@ import { View } from 'react-native';
 
 import { ConfirmSheet } from '@/components/confirm-sheet';
 import { FeelPicker } from '@/components/feel';
+import { SessionFingerLoad } from '@/components/finger-load';
 import { Field } from '@/components/field';
 import { IconButton } from '@/components/icon-button';
 import { LoadPicker } from '@/components/load-picker';
@@ -122,6 +123,7 @@ export default function SessionScreen() {
       </Text>
 
       <Facts session={session} unit={weightUnit} />
+      <SessionFingerLoad kind="hang" id={session.id} className="mt-3" />
 
       {session.hangs ? (
         <>

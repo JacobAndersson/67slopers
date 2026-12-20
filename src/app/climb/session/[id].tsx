@@ -4,6 +4,7 @@ import { RepeatIcon } from 'phosphor-react-native/src/icons/Repeat';
 import { useMemo, useState } from 'react';
 import { View } from 'react-native';
 
+import { SessionFingerLoad } from '@/components/finger-load';
 import { MetricGrid } from '@/components/metric-grid';
 import { ProblemRow } from '@/components/problem-row';
 import { MissingScreen } from '@/components/missing-screen';
@@ -134,6 +135,7 @@ export default function BoardSessionScreen() {
           { label: 'Tries', value: String(session.tries) },
         ]}
       />
+      <SessionFingerLoad kind="board" id={session.id} className="mt-3" />
       <SectionHeader title="Problems" className="mt-8" />
       <View className="mt-2">
         {session.entries.map((entry) => {

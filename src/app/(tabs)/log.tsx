@@ -5,6 +5,7 @@ import Animated, { useReducedMotion } from 'react-native-reanimated';
 
 import { Card } from '@/components/card';
 import { CountUp } from '@/components/count-up';
+import { FingerLoadCard } from '@/components/finger-load';
 import { Stat } from '@/components/data-bars';
 import { HeatCalendar } from '@/components/heat-calendar';
 import { LogRow } from '@/components/log-row';
@@ -101,9 +102,12 @@ export default function LogScreen() {
           <HeatCalendar spans={spans} today={now} selected={day} onSelect={pin} disabled={empty} />
         </Card>
       </Animated.View>
+      <Animated.View entering={enter(2)}>
+        <FingerLoadCard now={now} delayMs={pinned ? 0 : 2 * CASCADE_MS} className="mt-3" />
+      </Animated.View>
 
       {day ? (
-        <Animated.View key="day" entering={enter(2)} exiting={fadeOut()}>
+        <Animated.View key="day" entering={enter(3)} exiting={fadeOut()}>
           <SectionHeader
             className="mt-8"
             title={day.toLocaleDateString(undefined, {
@@ -133,13 +137,13 @@ export default function LogScreen() {
           )}
         </Animated.View>
       ) : empty ? (
-        <Animated.View key="empty" entering={enter(2)}>
+        <Animated.View key="empty" entering={enter(3)}>
           <Text className="type-body mt-8 text-muted">
             Nothing logged yet.{'\n'}Your sessions show up here.
           </Text>
         </Animated.View>
       ) : (
-        <Animated.View key="recent" entering={enter(2)} exiting={fadeOut()}>
+        <Animated.View key="recent" entering={enter(3)} exiting={fadeOut()}>
           <SectionHeader
             className="mt-8"
             title="Recent"
