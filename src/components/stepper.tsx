@@ -7,7 +7,7 @@ import { ScalePressable } from '@/components/scale-pressable';
 import { Icon } from '@/components/ui/icon';
 import { useScreenScroll } from '@/components/screen';
 import { Text } from '@/components/ui/text';
-import { parseStepperInput } from '@/lib/stepper-input';
+import { parseDecimalInput, parseStepperInput } from '@/lib/stepper-input';
 import { useAppTheme } from '@/lib/use-theme';
 import { cn } from '@/lib/utils';
 
@@ -21,8 +21,8 @@ type StepperProps = {
   step?: number;
   /** How the value reads, e.g. seconds as "7s" or "3:00". */
   format?: (value: number) => string;
-  /** `clock` edits minutes and seconds in two fields; `number` edits one whole number. */
-  inputMode?: 'number' | 'clock';
+  /** `clock` edits minutes and seconds in two fields; `number` one whole number, `decimal` a weight. */
+  inputMode?: 'number' | 'decimal' | 'clock';
   hint?: string;
   /** Show the label as a caption above the pill (it is always spoken). */
   showLabel?: boolean;
@@ -138,11 +138,17 @@ export function Stepper({
     setEditing(true);
   };
 
+  const parseOne = (text: string) =>
+    inputMode === 'decimal'
+      ? parseDecimalInput(text, min, max)
+      : parseStepperInput({ value: text }, min, max);
+
   const commit = () => {
     cancelBlurCommit();
-    const entry =
-      inputMode === 'clock' ? { minutes: draftMinutes, seconds: draftSeconds } : { value: draft };
-    const nextValue = parseStepperInput(entry, min, max);
+    const nextValue =
+      inputMode === 'clock'
+        ? parseStepperInput({ minutes: draftMinutes, seconds: draftSeconds }, min, max)
+        : parseOne(draft);
     if (nextValue !== value) onChange(nextValue);
     setEditing(false);
   };
@@ -235,10 +241,16 @@ export function Stepper({
               value={draft}
               onChangeText={(text) => {
                 setDraft(text);
-                onChange(parseStepperInput({ value: text }, min, max));
+                onChange(parseOne(text));
               }}
-              keyboardType="number-pad"
-              maxLength={3}
+              keyboardType={
+                inputMode !== 'decimal'
+                  ? 'number-pad'
+                  : min < 0
+                    ? 'numbers-and-punctuation'
+                    : 'decimal-pad'
+              }
+              maxLength={inputMode === 'decimal' ? 6 : 3}
               autoFocus
               selectTextOnFocus
               returnKeyType="done"

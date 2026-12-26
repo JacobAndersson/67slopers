@@ -9,6 +9,10 @@ this document turns them into scope.
 captured in [`competitors/screenshots/boulderfit/`](../competitors/screenshots/boulderfit/)
 and indexed at the end of the competitor notes.
 
+**Since 2026-12-26** the strength log is built for the owner alone, ahead of this scope: every
+strength set, daily check-ins and an export Claude can read. See "The strength log" in
+[`AGENTS.md`](../AGENTS.md).
+
 ## Why BoulderFIT is the base
 
 It is the closest "pure timer" on the market, rated 4.85 with a small but loyal user base,

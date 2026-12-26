@@ -2,7 +2,7 @@ import { TabList, TabSlot, TabTrigger, Tabs } from 'expo-router/ui';
 
 import { DOCK_TABS, Dock } from '@/components/dock';
 
-/** The five dock-level places. Everything else is pushed on the root stack, above the dock. */
+/** The six dock-level places. Everything else is pushed on the root stack, above the dock. */
 export default function TabsLayout() {
   return (
     <Tabs>

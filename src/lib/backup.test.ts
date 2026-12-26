@@ -104,7 +104,12 @@ const sampleClimb: ClimbBackup = {
 };
 
 test('backup round-trips both hangboard and MoonBoard state with exact load and settings', () => {
-  const json = serializeBackup(sampleHang, sampleClimb, new Date('2026-12-07T10:00:00.000Z'));
+  const json = serializeBackup(
+    sampleHang,
+    sampleClimb,
+    undefined,
+    new Date('2026-12-07T10:00:00.000Z')
+  );
   const result = parseBackup(json);
   assert.equal(result.ok, true);
   if (!result.ok) return;
@@ -156,4 +161,34 @@ test('backupFileName uses local YYYY-MM-DD', () => {
   const d = new Date(2026, 11, 7);
   assert.equal(backupFileName('backup', d), 'rivet-backup-2026-12-07.json');
   assert.equal(backupFileName('sessions', d), 'rivet-sessions-2026-12-07.csv');
+});
+
+test('the strength log round-trips, and older backups leave it alone', () => {
+  const strength = {
+    exercises: [],
+    sets: [
+      {
+        id: 'x1',
+        exerciseId: 'e1',
+        at: '2026-12-20T10:00:00.000Z',
+        hand: 'left' as const,
+        loadKg: 42.5,
+        amount: 7,
+      },
+    ],
+    days: [{ day: '2026-12-20', fingerPain: 1 }],
+    goal: 'One-arm hang',
+  };
+  const withLog = parseBackup(serializeBackup(sampleHang, sampleClimb, strength));
+  assert.ok(withLog.ok);
+  assert.deepEqual(withLog.backup.strength, strength);
+  assert.equal(withLog.summary.strengthSets, 1);
+
+  const without = parseBackup(serializeBackup(sampleHang, sampleClimb));
+  assert.ok(without.ok);
+  assert.equal(without.backup.strength, undefined);
+
+  const damaged = JSON.parse(serializeBackup(sampleHang, sampleClimb, strength));
+  damaged.strength.sets[0].loadKg = 'heavy';
+  assert.equal(parseBackup(JSON.stringify(damaged)).ok, false);
 });

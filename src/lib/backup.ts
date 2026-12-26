@@ -19,6 +19,7 @@ import {
   type WeightUnit,
   type Workout,
 } from './store/types';
+import type { StrengthData } from './strength/export';
 import { trainingLog } from './training-log';
 
 export const BACKUP_APP = 'rivet';
@@ -49,6 +50,8 @@ export type RivetBackup = {
   exportedAt: string;
   hang: HangBackup;
   climb: ClimbBackup;
+  /** Absent in backups made before the strength log. */
+  strength?: StrengthData;
 };
 
 export type BackupSummary = {
@@ -58,13 +61,20 @@ export type BackupSummary = {
   climbEntries: number;
   customProblems: number;
   circuits: number;
+  /** Undefined when the file has no strength log, which then stays as it is. */
+  strengthSets?: number;
 };
 
 export type ParseBackupResult =
   { ok: true; backup: RivetBackup; summary: BackupSummary } | { ok: false; error: string };
 
-/** Builds a clean, versioned snapshot of both local stores. */
-export function buildBackup(hang: HangBackup, climb: ClimbBackup, now = new Date()): RivetBackup {
+/** Builds a clean, versioned snapshot of the local stores. */
+export function buildBackup(
+  hang: HangBackup,
+  climb: ClimbBackup,
+  strength?: StrengthData,
+  now = new Date()
+): RivetBackup {
   return {
     app: BACKUP_APP,
     version: BACKUP_VERSION,
@@ -86,11 +96,17 @@ export function buildBackup(hang: HangBackup, climb: ClimbBackup, now = new Date
       saved: climb.saved,
       gradeScale: climb.gradeScale === 'v' ? 'v' : 'font',
     },
+    ...(strength ? { strength } : {}),
   };
 }
 
-export function serializeBackup(hang: HangBackup, climb: ClimbBackup, now = new Date()): string {
-  return JSON.stringify(buildBackup(hang, climb, now), null, 2);
+export function serializeBackup(
+  hang: HangBackup,
+  climb: ClimbBackup,
+  strength?: StrengthData,
+  now = new Date()
+): string {
+  return JSON.stringify(buildBackup(hang, climb, strength, now), null, 2);
 }
 
 /** Formats a dated filename, e.g. `rivet-backup-2026-12-07.json`. */
@@ -195,6 +211,34 @@ function sanitizeSetup(raw: unknown): MoonSetup | undefined {
   });
 }
 
+/** The strength log of a backup: undefined when the file has none, null when it is damaged. */
+function sanitizeStrength(raw: unknown): StrengthData | null | undefined {
+  if (raw === undefined) return undefined;
+  if (!isObject(raw)) return null;
+  const { exercises, sets, days, goal } = raw;
+  const every = (list: unknown, ok: (item: Record<string, unknown>) => boolean) =>
+    Array.isArray(list) && list.every((item) => isObject(item) && ok(item));
+  const valid =
+    every(exercises, (e) => typeof e.id === 'string' && typeof e.name === 'string') &&
+    every(
+      sets,
+      (s) =>
+        typeof s.id === 'string' &&
+        typeof s.exerciseId === 'string' &&
+        typeof s.at === 'string' &&
+        typeof s.loadKg === 'number' &&
+        typeof s.amount === 'number'
+    ) &&
+    every(days, (d) => typeof d.day === 'string');
+  if (!valid) return null;
+  return {
+    exercises,
+    sets,
+    days,
+    goal: typeof goal === 'string' ? goal : '',
+  } as StrengthData;
+}
+
 /** Validates and parses a JSON backup file before restoring it. */
 export function parseBackup(raw: string): ParseBackupResult {
   let parsed: unknown;
@@ -227,6 +271,11 @@ export function parseBackup(raw: string): ParseBackupResult {
   const sessions = sanitizeSessions(parsed.hang.sessions);
   if (!workouts || !sessions) {
     return { ok: false, error: 'Could not read workouts or sessions from this backup.' };
+  }
+
+  const strength = sanitizeStrength(parsed.strength);
+  if (strength === null) {
+    return { ok: false, error: 'Could not read the strength log from this backup.' };
   }
 
   const climbRaw = parsed.climb;
@@ -283,6 +332,7 @@ export function parseBackup(raw: string): ParseBackupResult {
       saved,
       gradeScale: climbRaw.gradeScale === 'v' ? 'v' : 'font',
     },
+    ...(strength ? { strength } : {}),
   };
 
   return {
@@ -295,6 +345,7 @@ export function parseBackup(raw: string): ParseBackupResult {
       climbEntries: log.length,
       customProblems: custom.length,
       circuits: circuits.length,
+      ...(strength ? { strengthSets: strength.sets.length } : {}),
     },
   };
 }
