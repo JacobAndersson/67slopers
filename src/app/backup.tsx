@@ -24,6 +24,7 @@ import { plural } from '@/lib/copy';
 import { formatShortDate } from '@/lib/dates';
 import { useClimb } from '@/lib/store/climb';
 import { useStore } from '@/lib/store/store';
+import { strengthData, useStrength } from '@/lib/store/strength';
 
 /**
  * Full local ownership: save everything as one JSON backup file, export sessions as CSV for a
@@ -47,6 +48,9 @@ export default function BackupScreen() {
   const gradeScale = useClimb((s) => s.gradeScale);
   const restoreClimb = useClimb((s) => s.restoreBackup);
 
+  const strengthSets = useStrength((s) => s.sets);
+  const restoreStrength = useStrength((s) => s.restoreBackup);
+
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [pending, setPending] = useState<{
@@ -62,7 +66,8 @@ export default function BackupScreen() {
     try {
       const json = serializeBackup(
         { workouts, sessions, settings, preferredBoard, boardSetupDone },
-        { setup, others, lights, custom, log, circuits, saved, gradeScale }
+        { setup, others, lights, custom, log, circuits, saved, gradeScale },
+        strengthData(useStrength.getState())
       );
       const res = await saveTextFile(backupFileName('backup'), json, 'application/json');
       if (!res.canceled) setNotice(`Backup saved to ${res.location}.`);
@@ -112,10 +117,11 @@ export default function BackupScreen() {
     if (!pending) return;
     restoreHang(pending.backup.hang);
     restoreClimb(pending.backup.climb);
-    const { workouts: w, sessions: s, climbEntries: c } = pending.summary;
+    if (pending.backup.strength) restoreStrength(pending.backup.strength);
+    const { workouts: w, sessions: s, climbEntries: c, strengthSets: x } = pending.summary;
     setPending(null);
     setNotice(
-      `Restored ${plural(w, 'workout')}, ${plural(s, 'session')}, and ${plural(c, 'board log')}.`
+      `Restored ${plural(w, 'workout')}, ${plural(s, 'session')}, ${plural(c, 'board log')}${x === undefined ? '' : `, ${plural(x, 'strength set')}`}.`
     );
   };
 
@@ -131,6 +137,7 @@ export default function BackupScreen() {
           { label: 'Workouts', value: String(workouts.length) },
           { label: 'Hang sessions', value: String(sessions.length) },
           { label: 'Board logs', value: String(log.length) },
+          { label: 'Strength sets', value: String(strengthSets.length) },
           { label: 'Custom problems', value: String(custom.length) },
         ]}
       />
@@ -139,7 +146,7 @@ export default function BackupScreen() {
         <SettingRow
           icon={DownloadSimpleIcon}
           title="Save full backup"
-          description="Workouts, sessions, load, board log and settings as JSON"
+          description="Workouts, sessions, strength log, board log and settings as JSON"
           onPress={busy ? undefined : () => void onSaveBackup()}
         />
         <SettingRow
@@ -171,7 +178,7 @@ export default function BackupScreen() {
         title="Restore this backup?"
         body={
           pending
-            ? `${pending.fileName} (${formatShortDate(pending.summary.exportedAt)})\n${plural(pending.summary.workouts, 'workout')}, ${plural(pending.summary.sessions, 'hang session')}, ${plural(pending.summary.climbEntries, 'board log')}.\n\nThis replaces your current data on this phone.`
+            ? `${pending.fileName} (${formatShortDate(pending.summary.exportedAt)})\n${plural(pending.summary.workouts, 'workout')}, ${plural(pending.summary.sessions, 'hang session')}, ${plural(pending.summary.climbEntries, 'board log')}${pending.summary.strengthSets === undefined ? '' : `, ${plural(pending.summary.strengthSets, 'strength set')}`}.\n\nThis replaces your current data on this phone.`
             : ''
         }
         safe={{ label: 'Cancel', onPress: () => setPending(null) }}

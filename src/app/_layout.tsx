@@ -82,6 +82,9 @@ export default function RootLayout() {
               <Stack.Screen name="workout/[id]/index" options={{ title: '' }} />
               <Stack.Screen name="workout/[id]/edit" options={{ title: 'Edit workout' }} />
               <Stack.Screen name="session/[id]" options={{ title: 'Session' }} />
+              <Stack.Screen name="strength/new" options={{ title: 'Add exercise' }} />
+              <Stack.Screen name="strength/[id]" options={{ title: '' }} />
+              <Stack.Screen name="strength/export" options={{ title: 'For Claude' }} />
               <Stack.Screen name="import" options={{ title: 'Shared workout' }} />
               <Stack.Screen name="climb/setup" options={{ title: 'Set up board' }} />
               <Stack.Screen name="climb/connect" options={{ title: 'Connect lights' }} />

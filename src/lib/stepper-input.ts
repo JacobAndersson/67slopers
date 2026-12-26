@@ -12,3 +12,10 @@ export function parseStepperInput(entry: Entry, min: number, max: number): numbe
       : parse(entry.minutes) * 60 + Math.min(59, parse(entry.seconds));
   return Math.min(max, Math.max(min, typed));
 }
+
+/** One decimal number, with a comma or a point and an optional minus, bounded like the rest. */
+export function parseDecimalInput(text: string, min: number, max: number): number {
+  const value = parseFloat(text.replace(/−/g, '-').replace(',', '.'));
+  const typed = Number.isFinite(value) ? Math.round(value * 100) / 100 : 0;
+  return Math.min(max, Math.max(min, typed));
+}

@@ -20,17 +20,18 @@ Read [docs/principles.md](docs/principles.md) before adding features or dependen
 
 ## App structure
 
-- A root Expo Router stack over five dock-level places in `src/app/(tabs)/`: `index.tsx` (Home:
+- A root Expo Router stack over six dock-level places in `src/app/(tabs)/`: `index.tsx` (Home:
   a few words of greeting by the phone's clock (`src/lib/greetings.ts`, a couple of words per
   line, never a sentence), an unfinished-run card when a run was interrupted, then two cards of
   equal size, whichever way of training was used last on top: the last-used workout whose play
   button opens the timer already counting down (`run?autostart=1`) and the last problem on the
   board; then streak stats, the current week, three latest sessions of either kind, and a scan
   button),
-  `hang.tsx` (the workout library, with a + to build one), `climb.tsx` (MoonBoard problems and
+  `hang.tsx` (the workout library, with a + to build one), `strength.tsx` (the strength log),
+  `climb.tsx` (MoonBoard problems and
   circuits), `log.tsx` (heat calendar and sessions of both kinds) and `settings.tsx`. The dock
   (`src/components/dock.tsx`, headless tabs from `expo-router/ui`) is a floating bar of icons
-  with a tile that glides to the active one; it shows on those five screens only. Everything
+  with a tile that glides to the active one; it shows on those six screens only. Everything
   else is pushed on the root stack: `workout/[id]/index.tsx` (overview with Start) →
   `workout/[id]/run.tsx` (full-screen timer, `src/components/runner.tsx`). `workout/run.tsx`
   runs the store's unsaved `draft` (Start from the setup screen, or "Do it again" on a deleted
@@ -58,6 +59,16 @@ Read [docs/principles.md](docs/principles.md) before adding features or dependen
   permission asked only there, hidden on web where it cannot scan), which opens workouts and
   board problems (`climb/import.tsx`) and ignores every other QR code; `import.tsx?code=` previews a workout before saving or running it, and
   `slopers67://import?code=` links land there.
+- The strength log (the Strength tab, `src/app/strength/`) is built for one person, the owner, to
+  collect what Claude needs to analyse their strength training in a conversation. It overrides the
+  MVP scope; the app itself does no analysis and still makes no network request. `src/lib/strength/`
+  is pure and tested: a set is the unit (`types.ts`: flat, timestamped, always kg, with the
+  bodyweight of its day copied on), days hold the check-ins before and after training, and climbing
+  is only minutes and effort. Sessions, rests, bests and trends are derived (`sets.ts`), never
+  stored. A value that was not given stays undefined, never a default or 0; an `amount` of 0 is a
+  failed try. `export.ts` writes everything, the timer's hangs included, as one Markdown text with
+  CSV tables and a guide to every column: change the guide with the columns. State is a third store,
+  `src/lib/store/strength.ts`, under its own key, and is part of the full backup.
 - MoonBoard (the Climb tab) lives in `src/lib/moonboard/`, all pure and tested: `boards.ts`
   (layouts, angles, hold sets), `problems.ts` (benchmarks per board in `data/*.json`, loaded
   on demand; `scripts/moonboard-benchmarks.mjs` writes them from a downloaded export, the app
@@ -238,7 +249,7 @@ from failing on the design workspace's Docker-owned folders.
   Change the design there and re-run it. `plugins/with-night-window.js` makes the Android window
   Night, so nothing black or white shows between the native splash and the first React frame.
 - Platform-specific files use the `.web.tsx` / `.ios.tsx` / `.android.tsx` suffix convention.
-- Navigation between the five places is the dock in `src/components/dock.tsx` on every platform.
+- Navigation between the six places is the dock in `src/components/dock.tsx` on every platform.
   Add a place in `DOCK_TABS` and as a file in `src/app/(tabs)/`.
 
 ## Checks

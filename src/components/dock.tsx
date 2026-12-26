@@ -1,5 +1,6 @@
 import { TabTrigger, type TabTriggerSlotProps } from 'expo-router/ui';
 import type { Icon as PhosphorIcon } from 'phosphor-react-native';
+import { BarbellIcon } from 'phosphor-react-native/src/icons/Barbell';
 import { CalendarBlankIcon } from 'phosphor-react-native/src/icons/CalendarBlank';
 import { GearSixIcon } from 'phosphor-react-native/src/icons/GearSix';
 import { HouseIcon } from 'phosphor-react-native/src/icons/House';
@@ -21,15 +22,16 @@ import { SPRING_SETTLE } from '@/lib/motion';
 import { PALETTE } from '@/lib/theme';
 import { useAppTheme } from '@/lib/use-theme';
 
-const WIDTH = 300;
+const WIDTH = 336;
 const HEIGHT = 64;
 const PAD = 8;
-const SLOT = (WIDTH - PAD * 2) / 5;
+const SLOT = (WIDTH - PAD * 2) / 6;
 const TILE = { width: SLOT - 4, height: HEIGHT - 16 };
 
 export const DOCK_TABS = [
   { name: 'home', href: '/', label: 'Home', icon: HouseIcon },
   { name: 'hang', href: '/hang', label: 'Hang', icon: HangboardIcon },
+  { name: 'strength', href: '/strength', label: 'Strength', icon: BarbellIcon },
   { name: 'climb', href: '/climb', label: 'Climb', icon: BoardSprayIcon },
   { name: 'log', href: '/log', label: 'Log', icon: CalendarBlankIcon },
   { name: 'settings', href: '/settings', label: 'Settings', icon: GearSixIcon },
@@ -76,7 +78,7 @@ function DockItem({ index, icon, label, badge, onActive, isFocused, ...props }: 
 }
 
 /**
- * The floating Ink dock (design/rivet/app/ui.py `dock`): five places as icons, the active one on
+ * The floating Ink dock (design/rivet/app/ui.py `dock`): six places as icons, the active one on
  * a lighter tile with its Fill icon. The tile glides between places on the Rivet spring. Content
  * scrolls underneath and fades into the canvas before it reaches the bar.
  */
